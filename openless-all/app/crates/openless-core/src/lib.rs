@@ -95,6 +95,8 @@ pub mod style_pack_store;
 pub mod style_packs;
 #[cfg(test)]
 mod intent_style_tests;
+#[cfg(test)]
+mod soniox_v6_recovery_tests;
 pub mod testing;
 pub mod types;
 pub mod usage_ledger;

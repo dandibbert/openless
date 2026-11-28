@@ -11,6 +11,7 @@ pub mod mimo;
 pub mod pcm;
 pub mod qwen_realtime;
 pub mod soniox;
+pub(crate) mod soniox_recovery;
 pub mod stepfun_realtime;
 mod streaming;
 pub mod tencent_cloud;

@@ -299,9 +299,15 @@ impl AuxiliaryApi for AuxiliaryService {
                 duration_ms: 0,
                 asr: fallback_label.clone(),
             };
-            for chunk in pcm.chunks(chunk_bytes) {
-                let output =
-                    retranscribe_segment(&service, &context, &fallback_label, chunk).await?;
+            for (segment_index, chunk) in pcm.chunks(chunk_bytes).enumerate() {
+                let output = retranscribe_segment_with_recovery(
+                    &service,
+                    &context,
+                    &fallback_label,
+                    chunk,
+                    segment_index,
+                )
+                .await?;
                 if !combined.text.is_empty() && !output.text.is_empty() {
                     combined.text.push('\n');
                 }
@@ -367,6 +373,7 @@ impl AuxiliaryApi for AuxiliaryService {
                 asr: fallback_label.clone(),
             };
             let mut offset = 0u64;
+            let mut segment_index = 0usize;
             while offset < total_bytes {
                 let seg_len = chunk_bytes.min(total_bytes - offset) as usize;
                 let pcm = archive
@@ -385,8 +392,14 @@ impl AuxiliaryApi for AuxiliaryService {
                         attempted_asr: Some(fallback_label.clone()),
                     });
                 }
-                let output =
-                    retranscribe_segment(&service, &context, &fallback_label, &pcm).await?;
+                let output = retranscribe_segment_with_recovery(
+                    &service,
+                    &context,
+                    &fallback_label,
+                    &pcm,
+                    segment_index,
+                )
+                .await?;
                 if !combined.text.is_empty() && !output.text.is_empty() {
                     combined.text.push('\n');
                 }
@@ -394,12 +407,111 @@ impl AuxiliaryApi for AuxiliaryService {
                 combined.duration_ms += output.duration_ms;
                 combined.asr = output.asr;
                 offset += seg_len as u64;
+                segment_index += 1;
             }
             if long_recording {
                 combined.duration_ms = crate::long_recording::duration_ms(total_bytes);
             }
             Ok(combined)
         })
+    }
+}
+
+async fn retranscribe_segment_with_recovery(
+    service: &AuxiliaryService,
+    context: &Arc<DictationContext>,
+    fallback_label: &AsrCallLabel,
+    pcm: &[u8],
+    segment_index: usize,
+) -> Result<RetranscriptionResult, RetranscriptionFailure> {
+    let first = retranscribe_segment(service, context, fallback_label, pcm).await?;
+    if !first.text.trim().is_empty()
+        || !crate::asr::soniox_recovery::is_eligible(
+            &context.asr.provider_type,
+            context.asr.model.as_deref(),
+            Some(&first.asr),
+        )
+    {
+        return Ok(first);
+    }
+
+    let recovery_started = std::time::Instant::now();
+    let recovery_session_id = SessionId::new();
+    let pcm_owned = pcm.to_vec();
+    let candidate = tokio::task::spawn_blocking(move || {
+        crate::asr::soniox_recovery::prepare_candidate(&pcm_owned)
+    })
+    .await
+    .map_err(|error| RetranscriptionFailure {
+        error: BackendError::new(
+            BackendErrorCode::Internal,
+            format!("soniox recovery task failed: {error}"),
+        ),
+        attempted_asr: Some(first.asr.clone()),
+    })?;
+
+    let model = first
+        .asr
+        .model
+        .as_deref()
+        .or(context.asr.model.as_deref())
+        .unwrap_or(crate::asr::soniox_recovery::TARGET_MODEL);
+    let region = candidate
+        .strategy
+        .region_ms()
+        .map(|(start, end)| format!("{start}-{end}"))
+        .unwrap_or_else(|| "none".to_string());
+
+    if !candidate.is_changed() {
+        log::info!(
+            "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} chars=0 elapsed_ms={}",
+            recovery_session_id,
+            segment_index,
+            model,
+            candidate.strategy.as_log_name(),
+            region,
+            recovery_started.elapsed().as_millis() as u64,
+        );
+        return Ok(first);
+    }
+
+    match retranscribe_segment(service, context, fallback_label, &candidate.pcm).await {
+        Ok(mut recovered) => {
+            let chars = recovered.text.trim().chars().count();
+            log::info!(
+                "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} chars={} elapsed_ms={}",
+                recovery_session_id,
+                segment_index,
+                model,
+                candidate.strategy.as_log_name(),
+                region,
+                chars,
+                recovery_started.elapsed().as_millis() as u64,
+            );
+            if recovered.text.trim().is_empty() {
+                Ok(first)
+            } else {
+                recovered.duration_ms = if first.duration_ms > 0 {
+                    first.duration_ms
+                } else {
+                    crate::long_recording::duration_ms(pcm.len() as u64)
+                };
+                Ok(recovered)
+            }
+        }
+        Err(failure) => {
+            log::warn!(
+                "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} failed code={:?} elapsed_ms={}",
+                recovery_session_id,
+                segment_index,
+                model,
+                candidate.strategy.as_log_name(),
+                region,
+                failure.error.code,
+                recovery_started.elapsed().as_millis() as u64,
+            );
+            Err(failure)
+        }
     }
 }
 
