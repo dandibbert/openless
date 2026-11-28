@@ -853,6 +853,9 @@ impl DictationEngine for PipelineDictationEngine {
             // Set when the local standby simply answered first: the cloud may be
             // healthy, so polish still runs.
             let mut local_won_race = false;
+            // Track whether archive replay already ran on an error branch so we
+            // never cascade into a second full-archive replay below.
+            let mut archive_replayed = false;
             let mut transcript = match race {
                 AsrRace::Local((transcript, label, metadata)) => {
                     log::info!(
@@ -955,6 +958,17 @@ impl DictationEngine for PipelineDictationEngine {
                     } else {
                         match retry_archive {
                             Some((retry_archive, retry_bytes)) => {
+                                archive_replayed = true;
+                                let soniox_mode = if context.recording.archive_processed
+                                    && crate::asr::soniox_recovery::is_eligible(
+                                        &context.asr.provider_type,
+                                        context.asr.model.as_deref(),
+                                        asr_call_label.as_ref(),
+                                    ) {
+                                    SonioxArchiveRecoveryMode::PerEmptySegment
+                                } else {
+                                    SonioxArchiveRecoveryMode::None
+                                };
                                 match retry_transcription_from_archive(
                                     prepared,
                                     Arc::clone(&session),
@@ -963,6 +977,7 @@ impl DictationEngine for PipelineDictationEngine {
                                     retry_archive,
                                     retry_bytes,
                                     CLOUD_RETRY,
+                                    soniox_mode,
                                 )
                                 .await
                                 {
@@ -1018,7 +1033,63 @@ impl DictationEngine for PipelineDictationEngine {
                     }
                 }
             };
-            if long_recording
+            let soniox_v6_eligible = context.recording.archive_processed
+                && crate::asr::soniox_recovery::is_eligible(
+                    &context.asr.provider_type,
+                    context.asr.model.as_deref(),
+                    asr_call_label.as_ref(),
+                );
+            if !long_recording
+                && !archive_replayed
+                && !local_fallback_used
+                && !local_won_race
+                && transcript.text.trim().is_empty()
+                && soniox_v6_eligible
+                && !session.cancelled.load(Ordering::Acquire)
+            {
+                if let Some(prepared) = prepared.as_ref() {
+                    if let Some((retry_archive, retry_bytes)) =
+                        validate_retry_archive_bytes(archive.as_ref(), true, captured_pcm_bytes)
+                            .await
+                    {
+                        let entry = if context.recording.transcribe_after_stop {
+                            "stable"
+                        } else {
+                            "live"
+                        };
+                        match try_soniox_short_empty_recovery(
+                            Arc::clone(prepared),
+                            Arc::clone(&session),
+                            session_id,
+                            Arc::clone(&progress),
+                            retry_archive,
+                            retry_bytes,
+                            captured_duration_ms,
+                            entry,
+                            asr_call_label.as_ref(),
+                        )
+                        .await
+                        {
+                            Ok(Some((recovered, label, metadata))) => {
+                                transcript = recovered;
+                                asr_call_label = label.or(asr_call_label);
+                                asr_metadata = metadata;
+                            }
+                            Ok(None) => {}
+                            Err((error, label)) => {
+                                remove_session(&sessions, session_id, &session);
+                                let mut failure =
+                                    EngineFailure::new(error, EngineFailureStage::Transcribing);
+                                failure.duration_ms = Some(captured_duration_ms);
+                                failure.has_audio_recording = has_audio_recording;
+                                failure.asr_call_label = label.or(asr_call_label);
+                                return Err(failure);
+                            }
+                        }
+                    }
+                }
+            } else if long_recording
+                && !archive_replayed
                 && transcript.text.trim().is_empty()
                 && !session.cancelled.load(Ordering::Acquire)
             {
@@ -1027,6 +1098,11 @@ impl DictationEngine for PipelineDictationEngine {
                         validate_retry_archive_bytes(archive.as_ref(), true, captured_pcm_bytes)
                             .await
                     {
+                        let soniox_mode = if soniox_v6_eligible {
+                            SonioxArchiveRecoveryMode::DirectCandidate
+                        } else {
+                            SonioxArchiveRecoveryMode::None
+                        };
                         match retry_transcription_from_archive(
                             prepared,
                             Arc::clone(&session),
@@ -1035,6 +1111,7 @@ impl DictationEngine for PipelineDictationEngine {
                             retry_archive,
                             retry_bytes,
                             CLOUD_RETRY,
+                            soniox_mode,
                         )
                         .await
                         {
@@ -1637,6 +1714,23 @@ const CLOUD_RETRY: ReplayPlan = ReplayPlan {
     backoff: true,
 };
 
+const SONIOX_ACOUSTIC_RETRY: ReplayPlan = ReplayPlan {
+    attempts: 1,
+    backoff: false,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SonioxArchiveRecoveryMode {
+    None,
+    /// Whole live recording returned empty: apply the acoustic candidate directly
+    /// per segment inside the single long-recording replay pass without cascading.
+    DirectCandidate,
+    /// Normal archive replay after a transport error: keep succeeded segments
+    /// untouched, and grant at most one acoustic candidate retry per confirmed
+    /// empty segment.
+    PerEmptySegment,
+}
+
 type AsrAttempt = (
     crate::ports::TranscriptOutput,
     Option<crate::auxiliary::AsrCallLabel>,
@@ -1866,6 +1960,140 @@ async fn validate_retry_archive_bytes(
         .then(|| (Arc::clone(archive), total_bytes))
 }
 
+fn format_soniox_region(strategy: crate::asr::soniox_recovery::RecoveryStrategy) -> String {
+    strategy
+        .region_ms()
+        .map(|(start, end)| format!("{start}-{end}"))
+        .unwrap_or_else(|| "none".to_string())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn try_soniox_short_empty_recovery(
+    prepared: Arc<dyn PreparedTranscription>,
+    session: Arc<PipelineSession>,
+    session_id: SessionId,
+    progress: Arc<dyn EngineProgressSink>,
+    archive: Arc<dyn RecordingArchive>,
+    total_bytes: u64,
+    captured_duration_ms: u64,
+    entry: &'static str,
+    prior_label: Option<&crate::auxiliary::AsrCallLabel>,
+) -> Result<Option<AsrAttempt>, (BackendError, Option<crate::auxiliary::AsrCallLabel>)> {
+    let recovery_started = std::time::Instant::now();
+    let Ok(len) = usize::try_from(total_bytes) else {
+        return Ok(None);
+    };
+    let Ok(pcm) = archive.read_pcm_range(0, len).await else {
+        return Ok(None);
+    };
+    if pcm.len() != len {
+        return Ok(None);
+    }
+    if session.cancelled.load(Ordering::Acquire) {
+        return Err((
+            cancelled_error("dictation was cancelled before Soniox recovery"),
+            prior_label.cloned(),
+        ));
+    }
+
+    let candidate = tokio::task::spawn_blocking(move || {
+        crate::asr::soniox_recovery::prepare_candidate(&pcm)
+    })
+    .await
+    .map_err(|error| {
+        (
+            BackendError::new(
+                BackendErrorCode::Internal,
+                format!("soniox recovery task failed: {error}"),
+            ),
+            prior_label.cloned(),
+        )
+    })?;
+
+    if session.cancelled.load(Ordering::Acquire) {
+        return Err((
+            cancelled_error("dictation was cancelled during Soniox candidate preparation"),
+            prior_label.cloned(),
+        ));
+    }
+
+    let context = session.context();
+    let model = prior_label
+        .and_then(|label| label.model.as_deref())
+        .or(context.asr.model.as_deref())
+        .unwrap_or(crate::asr::soniox_recovery::TARGET_MODEL);
+    let region = format_soniox_region(candidate.strategy);
+
+    if !candidate.is_changed() {
+        log::info!(
+            "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} upper_dbfs={:?} peak_dbfs={:?} chars=0 elapsed_ms={}",
+            session_id,
+            entry,
+            model,
+            candidate.strategy.as_log_name(),
+            region,
+            candidate.upper_rms_dbfs,
+            candidate.peak_dbfs,
+            recovery_started.elapsed().as_millis() as u64,
+        );
+        return Ok(None);
+    }
+
+    match retry_transcription_segment(
+        prepared,
+        Arc::clone(&session),
+        session_id,
+        progress,
+        candidate.pcm,
+        SONIOX_ACOUSTIC_RETRY,
+        false,
+    )
+    .await
+    {
+        Ok((mut recovered, label, metadata)) => {
+            let chars = recovered.text.trim().chars().count();
+            log::info!(
+                "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} upper_dbfs={:?} peak_dbfs={:?} chars={} elapsed_ms={}",
+                session_id,
+                entry,
+                model,
+                candidate.strategy.as_log_name(),
+                region,
+                candidate.upper_rms_dbfs,
+                candidate.peak_dbfs,
+                chars,
+                recovery_started.elapsed().as_millis() as u64,
+            );
+            if recovered.text.trim().is_empty() {
+                Ok(None)
+            } else {
+                recovered.duration_ms = captured_duration_ms;
+                Ok(Some((recovered, label, metadata)))
+            }
+        }
+        Err((error, label))
+            if session.cancelled.load(Ordering::Acquire)
+                || error.code == BackendErrorCode::Cancelled =>
+        {
+            Err((error, label))
+        }
+        Err((error, _)) => {
+            log::warn!(
+                "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} failed code={:?} elapsed_ms={}",
+                session_id,
+                entry,
+                model,
+                candidate.strategy.as_log_name(),
+                region,
+                error.code,
+                recovery_started.elapsed().as_millis() as u64,
+            );
+            Ok(None)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn retry_transcription_from_archive(
     prepared: Arc<dyn PreparedTranscription>,
     session: Arc<PipelineSession>,
@@ -1874,6 +2102,7 @@ async fn retry_transcription_from_archive(
     archive: Arc<dyn RecordingArchive>,
     total_bytes: u64,
     plan: ReplayPlan,
+    soniox_mode: SonioxArchiveRecoveryMode,
 ) -> Result<AsrAttempt, (BackendError, Option<crate::auxiliary::AsrCallLabel>)> {
     if crate::long_recording::duration_ms(total_bytes) <= crate::long_recording::THRESHOLD_MS {
         let len = usize::try_from(total_bytes).map_err(|_| {
@@ -1898,15 +2127,110 @@ async fn retry_transcription_from_archive(
                 None,
             ));
         }
-        return retry_transcription_segment(
-            prepared, session, session_id, progress, pcm, plan, true,
+        let first = retry_transcription_segment(
+            Arc::clone(&prepared),
+            Arc::clone(&session),
+            session_id,
+            Arc::clone(&progress),
+            pcm.clone(),
+            plan,
+            true,
         )
-        .await;
+        .await?;
+        if soniox_mode == SonioxArchiveRecoveryMode::PerEmptySegment
+            && first.0.text.trim().is_empty()
+            && !session.cancelled.load(Ordering::Acquire)
+        {
+            let recovery_started = std::time::Instant::now();
+            let candidate = tokio::task::spawn_blocking(move || {
+                crate::asr::soniox_recovery::prepare_candidate(&pcm)
+            })
+            .await
+            .map_err(|error| {
+                (
+                    BackendError::new(
+                        BackendErrorCode::Internal,
+                        format!("soniox recovery task failed: {error}"),
+                    ),
+                    first.1.clone(),
+                )
+            })?;
+            if session.cancelled.load(Ordering::Acquire) {
+                return Err((
+                    cancelled_error("dictation was cancelled during Soniox candidate preparation"),
+                    first.1,
+                ));
+            }
+            let context = session.context();
+            let model = first
+                .1
+                .as_ref()
+                .and_then(|label| label.model.as_deref())
+                .or(context.asr.model.as_deref())
+                .unwrap_or(crate::asr::soniox_recovery::TARGET_MODEL);
+            let region = format_soniox_region(candidate.strategy);
+            if candidate.is_changed() {
+                match retry_transcription_segment(
+                    prepared,
+                    Arc::clone(&session),
+                    session_id,
+                    progress,
+                    candidate.pcm,
+                    SONIOX_ACOUSTIC_RETRY,
+                    false,
+                )
+                .await
+                {
+                    Ok((mut recovered, label, metadata)) if !recovered.text.trim().is_empty() => {
+                        log::info!(
+                            "[soniox-recovery] session_id={} entry=error_replay model={} strategy={} region_ms={} chars={} elapsed_ms={}",
+                            session_id,
+                            model,
+                            candidate.strategy.as_log_name(),
+                            region,
+                            recovered.text.trim().chars().count(),
+                            recovery_started.elapsed().as_millis() as u64,
+                        );
+                        recovered.duration_ms = crate::long_recording::duration_ms(total_bytes);
+                        return Ok((recovered, label.or(first.1), metadata));
+                    }
+                    Ok(_) => {
+                        log::info!(
+                            "[soniox-recovery] session_id={} entry=error_replay model={} strategy={} region_ms={} chars=0 elapsed_ms={}",
+                            session_id,
+                            model,
+                            candidate.strategy.as_log_name(),
+                            region,
+                            recovery_started.elapsed().as_millis() as u64,
+                        );
+                    }
+                    Err((error, label))
+                        if session.cancelled.load(Ordering::Acquire)
+                            || error.code == BackendErrorCode::Cancelled =>
+                    {
+                        return Err((error, label.or(first.1)));
+                    }
+                    Err((error, _)) => {
+                        log::warn!(
+                            "[soniox-recovery] session_id={} entry=error_replay model={} strategy={} region_ms={} failed code={:?} elapsed_ms={}",
+                            session_id,
+                            model,
+                            candidate.strategy.as_log_name(),
+                            region,
+                            error.code,
+                            recovery_started.elapsed().as_millis() as u64,
+                        );
+                    }
+                }
+            }
+        }
+        return Ok(first);
     }
     let mut text = String::new();
     let mut label = None;
     let mut metadata = crate::ports::TranscriptMetadata::default();
     let mut offset = 0u64;
+    let mut segment_index = 0usize;
     while offset < total_bytes {
         if session.cancelled.load(Ordering::Acquire) {
             return Err((
@@ -1930,22 +2254,192 @@ async fn retry_transcription_from_archive(
             ));
         }
         offset += chunk.len() as u64;
-        let (part, part_label, part_metadata) = retry_transcription_segment(
-            Arc::clone(&prepared),
-            Arc::clone(&session),
-            session_id,
-            Arc::clone(&progress),
-            chunk,
-            plan,
-            false,
-        )
-        .await?;
+        let current_segment = segment_index;
+        segment_index += 1;
+
+        let (mut part, mut part_label, mut part_metadata) = match soniox_mode {
+            SonioxArchiveRecoveryMode::DirectCandidate => {
+                let recovery_started = std::time::Instant::now();
+                let candidate = tokio::task::spawn_blocking(move || {
+                    crate::asr::soniox_recovery::prepare_candidate(&chunk)
+                })
+                .await
+                .map_err(|error| {
+                    (
+                        BackendError::new(
+                            BackendErrorCode::Internal,
+                            format!("soniox recovery task failed: {error}"),
+                        ),
+                        label.clone(),
+                    )
+                })?;
+                if session.cancelled.load(Ordering::Acquire) {
+                    return Err((
+                        cancelled_error(
+                            "dictation was cancelled during Soniox candidate preparation",
+                        ),
+                        label,
+                    ));
+                }
+                let strategy = candidate.strategy;
+                let result = retry_transcription_segment(
+                    Arc::clone(&prepared),
+                    Arc::clone(&session),
+                    session_id,
+                    Arc::clone(&progress),
+                    candidate.pcm,
+                    plan,
+                    false,
+                )
+                .await?;
+                let context = session.context();
+                let model = result
+                    .1
+                    .as_ref()
+                    .and_then(|l| l.model.as_deref())
+                    .or(context.asr.model.as_deref())
+                    .unwrap_or(crate::asr::soniox_recovery::TARGET_MODEL);
+                log::info!(
+                    "[soniox-recovery] session_id={} entry=long_recording_empty segment={} model={} strategy={} region_ms={} chars={} elapsed_ms={}",
+                    session_id,
+                    current_segment,
+                    model,
+                    strategy.as_log_name(),
+                    format_soniox_region(strategy),
+                    result.0.text.trim().chars().count(),
+                    recovery_started.elapsed().as_millis() as u64,
+                );
+                result
+            }
+            SonioxArchiveRecoveryMode::PerEmptySegment => {
+                let raw_chunk = chunk.clone();
+                let result = retry_transcription_segment(
+                    Arc::clone(&prepared),
+                    Arc::clone(&session),
+                    session_id,
+                    Arc::clone(&progress),
+                    chunk,
+                    plan,
+                    false,
+                )
+                .await?;
+                if result.0.text.trim().is_empty() && !session.cancelled.load(Ordering::Acquire) {
+                    let recovery_started = std::time::Instant::now();
+                    let candidate = tokio::task::spawn_blocking(move || {
+                        crate::asr::soniox_recovery::prepare_candidate(&raw_chunk)
+                    })
+                    .await
+                    .map_err(|error| {
+                        (
+                            BackendError::new(
+                                BackendErrorCode::Internal,
+                                format!("soniox recovery task failed: {error}"),
+                            ),
+                            result.1.clone().or(label.clone()),
+                        )
+                    })?;
+                    if session.cancelled.load(Ordering::Acquire) {
+                        return Err((
+                            cancelled_error(
+                                "dictation was cancelled during Soniox candidate preparation",
+                            ),
+                            result.1.or(label),
+                        ));
+                    }
+                    let context = session.context();
+                    let model = result
+                        .1
+                        .as_ref()
+                        .and_then(|l| l.model.as_deref())
+                        .or(context.asr.model.as_deref())
+                        .unwrap_or(crate::asr::soniox_recovery::TARGET_MODEL);
+                    let region = format_soniox_region(candidate.strategy);
+                    if candidate.is_changed() {
+                        match retry_transcription_segment(
+                            Arc::clone(&prepared),
+                            Arc::clone(&session),
+                            session_id,
+                            Arc::clone(&progress),
+                            candidate.pcm,
+                            SONIOX_ACOUSTIC_RETRY,
+                            false,
+                        )
+                        .await
+                        {
+                            Ok((recovered, rec_label, rec_meta))
+                                if !recovered.text.trim().is_empty() =>
+                            {
+                                log::info!(
+                                    "[soniox-recovery] session_id={} entry=long_recording_segment segment={} model={} strategy={} region_ms={} chars={} elapsed_ms={}",
+                                    session_id,
+                                    current_segment,
+                                    model,
+                                    candidate.strategy.as_log_name(),
+                                    region,
+                                    recovered.text.trim().chars().count(),
+                                    recovery_started.elapsed().as_millis() as u64,
+                                );
+                                (recovered, rec_label.or(result.1), rec_meta)
+                            }
+                            Ok(_) => {
+                                log::info!(
+                                    "[soniox-recovery] session_id={} entry=long_recording_segment segment={} model={} strategy={} region_ms={} chars=0 elapsed_ms={}",
+                                    session_id,
+                                    current_segment,
+                                    model,
+                                    candidate.strategy.as_log_name(),
+                                    region,
+                                    recovery_started.elapsed().as_millis() as u64,
+                                );
+                                result
+                            }
+                            Err((error, rec_label))
+                                if session.cancelled.load(Ordering::Acquire)
+                                    || error.code == BackendErrorCode::Cancelled =>
+                            {
+                                return Err((error, rec_label.or(result.1).or(label)));
+                            }
+                            Err((error, _)) => {
+                                log::warn!(
+                                    "[soniox-recovery] session_id={} entry=long_recording_segment segment={} model={} strategy={} region_ms={} failed code={:?} elapsed_ms={}",
+                                    session_id,
+                                    current_segment,
+                                    model,
+                                    candidate.strategy.as_log_name(),
+                                    region,
+                                    error.code,
+                                    recovery_started.elapsed().as_millis() as u64,
+                                );
+                                result
+                            }
+                        }
+                    } else {
+                        result
+                    }
+                } else {
+                    result
+                }
+            }
+            SonioxArchiveRecoveryMode::None => {
+                retry_transcription_segment(
+                    Arc::clone(&prepared),
+                    Arc::clone(&session),
+                    session_id,
+                    Arc::clone(&progress),
+                    chunk,
+                    plan,
+                    false,
+                )
+                .await?
+            }
+        };
         if !text.is_empty() && !part.text.is_empty() {
             text.push('\n');
         }
         text.push_str(&part.text);
-        label = part_label.or(label);
-        metadata = part_metadata;
+        label = part_label.take().or(label);
+        metadata = std::mem::take(&mut part_metadata);
+        let _ = &mut part;
     }
     Ok((
         crate::ports::TranscriptOutput {
