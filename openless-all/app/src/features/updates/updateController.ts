@@ -205,7 +205,15 @@ export function createUpdateController(deps: UpdateDependencies) {
     },
     async check(owner: Owner, channel?: UpdateChannel, options?: CheckUpdateOptions) {
       const previous = operation;
-      if (previous?.io || (isDialogStatus(snapshot.status) && previous?.owner !== owner)) return;
+      const backgroundWaiting =
+        previous?.owner === background &&
+        owner !== background &&
+        (snapshot.status === 'available' || snapshot.status === 'installError');
+      if (
+        previous?.io ||
+        (isDialogStatus(snapshot.status) && previous?.owner !== owner && !backgroundWaiting)
+      )
+        return;
       const task: Operation = { owner, io: 'check', currentVersion: '', version: '' };
       operation = task;
       update({ ...idleUpdate, owner, status: 'checking' });

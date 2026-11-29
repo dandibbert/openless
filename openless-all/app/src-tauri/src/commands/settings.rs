@@ -786,30 +786,45 @@ pub async fn app_check_update_with_channel<R: tauri::Runtime>(
     let channel = effective_update_channel(channel, &prefs, env!("CARGO_PKG_VERSION"));
     let check_timeout =
         std::time::Duration::from_millis(timeout_ms.unwrap_or(8000).clamp(1000, 15000));
-    let mut builder = webview.updater_builder().timeout(check_timeout);
-    if matches!(channel, UpdateChannel::Beta) {
-        builder = builder
-            .endpoints(resolve_beta_manifest_endpoints().await?)
-            .map_err(|e| format!("set beta endpoints: {e}"))?;
-    } else {
-        builder = builder
-            .endpoints(
-                crate::update_source::stable_endpoint_templates()
-                    .iter()
-                    .map(|template| url::Url::parse(template).map_err(|e| e.to_string()))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
-            .map_err(|e| format!("set stable endpoints: {e}"))?;
-    }
-    let updater = builder.build().map_err(|e| format!("build updater: {e}"))?;
-    let (mirror, github) = tokio::join!(updater.check(), async {
-        tokio::time::timeout(check_timeout, async {
-            let manifest = crate::update_source::github_manifest(channel).await?;
-            updater.restore_update(manifest).map_err(|e| e.to_string())
-        })
-        .await
-        .map_err(|_| "GitHub update check timed out".to_string())?
-    });
+    let base_updater = webview
+        .updater_builder()
+        .timeout(check_timeout)
+        .build()
+        .map_err(|e| format!("build updater: {e}"))?;
+    let (mirror, github) = tokio::join!(
+        async {
+            tokio::time::timeout(check_timeout, async {
+                let endpoints = if matches!(channel, UpdateChannel::Beta) {
+                    resolve_beta_manifest_endpoints().await?
+                } else {
+                    crate::update_source::stable_endpoint_templates()
+                        .iter()
+                        .map(|template| url::Url::parse(template).map_err(|e| e.to_string()))
+                        .collect::<Result<Vec<_>, _>>()?
+                };
+                let mirror_updater = webview
+                    .updater_builder()
+                    .timeout(check_timeout)
+                    .endpoints(endpoints)
+                    .map_err(|e| format!("set endpoints: {e}"))?
+                    .build()
+                    .map_err(|e| format!("build updater: {e}"))?;
+                mirror_updater.check().await.map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|_| "update mirror check timed out".to_string())?
+        },
+        async {
+            tokio::time::timeout(check_timeout, async {
+                let manifest = crate::update_source::github_manifest(channel).await?;
+                base_updater
+                    .restore_update(manifest)
+                    .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|_| "GitHub update check timed out".to_string())?
+        }
+    );
     // Official CDN (`mirror`) and GitHub are both checked. A newer semver wins
     // even when the other side is missing or not newer than the installed build.
     // Equal versions are chosen by estimated download time.

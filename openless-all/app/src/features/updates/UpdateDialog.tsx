@@ -6,6 +6,7 @@ import { isStableChannelSwitch } from '../../lib/appVersion';
 import { getRuntimeEnvironment } from '../../runtime/environment';
 import { Button } from '../../ui/controls/Button';
 import { PresenceModal } from '../../ui/overlays/Modal';
+import { REQUEST_LAYER } from '../../ui/overlays/modalStack';
 import { useAppViewport } from '../../ui/layout/AppViewport';
 import { useInteraction } from '../../ui/overlays/InteractionProvider';
 import type { UpdateStatus } from './updateController';
@@ -115,7 +116,7 @@ export function UpdateDialog(props: UpdateDialogProps) {
     <PresenceModal
       open={busy || downloaded || installError}
       onClose={busy ? () => {} : onClose}
-      zIndex={40}
+      zIndex={REQUEST_LAYER}
       width="min(360px, 100%)"
       style={{ padding: 18 }}
       labelledBy={titleId}

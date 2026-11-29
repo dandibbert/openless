@@ -189,6 +189,46 @@ function dependencies(): UpdateDependencies {
   );
 }
 
+{
+  const deps = dependencies();
+  const closed: number[] = [];
+  const requestedChannels: Array<string | undefined> = [];
+  let checks = 0;
+  deps.check = async (channel) => {
+    requestedChannels.push(channel);
+    return update(++checks === 1 ? 30 : 31);
+  };
+  const create = deps.desktopResource;
+  deps.desktopResource = (metadata) => ({
+    ...create(metadata),
+    close: async () => {
+      closed.push(metadata.rid);
+    },
+  });
+  const controller = createUpdateController(deps);
+  const bg = Symbol('background auto-update gate');
+  const manual = Symbol('settings beta button');
+  controller.attach(bg, true);
+  controller.attach(manual, false);
+  await controller.check(bg);
+  verify(
+    controller.getSnapshot().owner === bg && controller.getSnapshot().status === 'available',
+    'background check should hold deferred available update',
+  );
+  await controller.check(manual, 'beta');
+  verify(
+    controller.getSnapshot().owner === manual && controller.getSnapshot().status === 'available',
+    'manual check must supersede a deferred background available update',
+  );
+  verify(requestedChannels.join(',') === ',beta', 'manual check must pass its explicit channel');
+  verify(
+    closed.join(',') === '30',
+    'superseded background desktop resource must be closed exactly once',
+  );
+  await controller.dismiss(manual);
+  verify(closed.join(',') === '30,31', 'dismissal must close manual update resource');
+}
+
 console.log(
-  'Update controller: scope cancellation, resource ownership, fallback and Android install passed',
+  'Update controller: scope cancellation, resource ownership, fallback, background handoff and Android install passed',
 );
