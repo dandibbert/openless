@@ -692,6 +692,18 @@ export function ChannelCredentialFields({
     );
   }
 
+  // Multimodal Omni bridge delegates transcription to the configured Omni provider.
+  if (kind === 'asr' && providerType === 'omni') {
+    return (
+      <p className="ol-channel-system-recognition-hint">
+        {t(
+          'settings.providers.omniAsrBridgeNote',
+          'Reuses the multimodal model configured in the Multimodal tab for speech transcription. Drag it below your primary ASR channel to use as a seamless fallback.',
+        )}
+      </p>
+    );
+  }
+
   // Downloaded engines (qwen3 / sherpa / foundry) have no key or address; model
   // download and switching stay with <LocalAsr embedded /> under "Advanced -> Local models",
   // so only a one-line note here.

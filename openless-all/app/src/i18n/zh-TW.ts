@@ -171,7 +171,8 @@ export const zhTW: typeof zhCN = {
     merge: '合併，並逐項處理衝突',
     replace: '使用雲端資料取代本機同步資料',
     replaceWarning: '此操作會取代同步範圍內的本機資料。若要保留本機修改，請選擇合併。',
-    mergeOverwriteDirection: '發生衝突時，選擇本機版本會在合併同步時覆蓋對應的雲端項目，選擇雲端版本會覆蓋對應的本機項目。',
+    mergeOverwriteDirection:
+      '發生衝突時，選擇本機版本會在合併同步時覆蓋對應的雲端項目，選擇雲端版本會覆蓋對應的本機項目。',
     restoreCheck: '我已檢查還原方式和衝突處理選擇。',
     applyRestore: '確認還原',
     conflictProgress: '已處理 {{selected}} / {{total}} 項衝突',
@@ -786,6 +787,30 @@ export const zhTW: typeof zhCN = {
       Provider: '辨識服務請求失敗，請檢查渠道或網路後重試',
       InvalidId: '這筆記錄的錄音識別碼無效',
     },
+    retranscribePanel: {
+      title: '重新轉錄選項',
+      quickOpen: '切換模型 / 優化音訊重轉',
+      inspecting: '正在分析音訊特徵…',
+      peakLabel: '峰值 {{value}} dBFS',
+      loudnessLabel: '響度 {{value}} dBFS',
+      burstDetected: '偵測到 {{seconds}}s 開頭強音',
+      lowSpeechHint: '音訊能量偏低（疑似靜音）',
+      modelLabel: '轉錄模型 / 渠道',
+      currentDefault: '目前主用識別渠道',
+      omniOption: '多模態模型（Omni）',
+      optimizationLabel: '音訊優化',
+      recommended: '推薦',
+      run: '開始重新轉錄',
+      hint: '僅對本次轉錄生效，不會改動預設識別渠道或原錄音檔。',
+      opt: {
+        auto: '自動恢復（原音首試，空結果自動優化）',
+        original: '原音（不處理）',
+        first_burst_attenuate: '壓低開頭強音突刺（-28 dB）',
+        gain_and_limit: '提升小聲音量 + 限幅（+13 dB）',
+        normalize: '響度歸一化 + 防削波限幅',
+        dsp_enhance: '內建降噪 + 語音增強',
+      },
+    },
     showRaw: '查看原文',
     hideRaw: '隱藏原文',
     rawLabel: '原文',
@@ -1164,7 +1189,8 @@ export const zhTW: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: '向「隨便問」提供應用程式名稱',
-      description: '喚起「隨便問」時，記錄前景及已開啟的應用程式名稱，並在送出問題時提供給模型。不讀取視窗內容。',
+      description:
+        '喚起「隨便問」時，記錄前景及已開啟的應用程式名稱，並在送出問題時提供給模型。不讀取視窗內容。',
       saveFailed: '無法更新「隨便問」的桌面內容權限。',
     },
     title: '隨便問',
@@ -1299,8 +1325,7 @@ export const zhTW: typeof zhCN = {
 
       title: '表達習慣',
       enabled: '學習表達習慣',
-      description:
-        '學習分行和標點習慣，用於後續潤飾。',
+      description: '學習分行和標點習慣，用於後續潤飾。',
       status: '已形成 {{count}} 項穩定偏好',
       clear: '清除表達習慣',
       error: '無法讀取或儲存表達習慣，請重試。',
@@ -1323,15 +1348,13 @@ export const zhTW: typeof zhCN = {
       characters: '{{count}} 個字元',
       reset: '恢復預設參數',
       saveError: '儲存失敗，請重試。',
-      description:
-        '從聽寫後的手動改詞中學習，確認後加入詞典。',
+      description: '從聽寫後的手動改詞中學習，確認後加入詞典。',
     },
     dataStorage: {
       title: '資料儲存',
       desc: '本機保留的歷史會話與對話上下文。',
       cursorContextLabel: '遊標上下文（實驗）',
-      cursorContextDesc:
-        '潤飾時將游標附近的文字提供給模型參考。',
+      cursorContextDesc: '潤飾時將游標附近的文字提供給模型參考。',
     },
     localMigration: {
       title: '本機設定遷移',
@@ -1427,12 +1450,10 @@ export const zhTW: typeof zhCN = {
         systemNoise: '系統降噪',
         systemAgc: '系統自動增益',
         unavailable: '目前裝置不支援',
-        androidEffectsHint:
-          '使用裝置提供的回聲消除、降噪和自動增益。',
+        androidEffectsHint: '使用裝置提供的回聲消除、降噪和自動增益。',
         effectsActive: '本次錄音已啟用系統音效。',
         spectrum: '輸入／處理後頻譜',
-        spectrumHint:
-          '比較錄音處理前後的頻譜。',
+        spectrumHint: '比較錄音處理前後的頻譜。',
         spectrumLegend: '灰色：輸入 · 彩色：處理後 · 20 Hz–24 kHz',
         spectrumWaiting: '等待錄音',
         presets: '均衡器預設',
@@ -1475,11 +1496,9 @@ export const zhTW: typeof zhCN = {
         reset: '恢復增強預設設定',
       },
       echoCancellationLabel: '播放回聲抑制',
-      echoCancellationDesc:
-        '使用本機播放參考，抑制錄音中的系統聲音回聲。下次錄音生效。',
+      echoCancellationDesc: '使用本機播放參考，抑制錄音中的系統聲音回聲。下次錄音生效。',
       audioEnhancementLabel: '語音增強',
-      audioEnhancementDesc:
-        '降低背景噪音，並自動調整音量。下次錄音生效。',
+      audioEnhancementDesc: '降低背景噪音，並自動調整音量。下次錄音生效。',
       muteDuringRecordingLabel: '錄音時靜音',
       muteDuringRecordingDesc: '錄音期間臨時靜音系統輸出，避免揚聲器迴音。',
       audioCueLabel: '錄音提示音',
@@ -1610,6 +1629,7 @@ export const zhTW: typeof zhCN = {
       llmTitle: '文字處理渠道',
       asrTitle: '語音辨識渠道',
       current: '目前使用',
+      failoverRank: '備用 {{rank}}',
       enabled: '啟用',
       disabled: '已停用',
       enabledFor: '啟用 {{name}}',
@@ -1670,6 +1690,9 @@ export const zhTW: typeof zhCN = {
       localModelLabel: '本地模型',
       localModelEmpty: '尚未下載本地模型',
       appleSpeechLocalNote: 'Apple 語音辨識使用系統內建引擎，無需選擇模型。',
+      omniAsrBridgeShort: '複用「多模態」設定中的模型',
+      omniAsrBridgeNote:
+        '直接複用「多模態」分頁裡設定的多模態模型進行語音轉寫，無需重複填寫金鑰；拖到其他 ASR 渠道下方即可作為自動兜底節點。',
       localEngineNote:
         '已下載的本地模型在上方下拉中直接選擇；更多模型在「本地模型」看板下載與管理。',
       localTag: '本地',
@@ -1737,6 +1760,7 @@ export const zhTW: typeof zhCN = {
         asrIflytek: '訊飛即時語音轉寫',
         asrTencentCloud: '騰訊雲混元即時 ASR',
         asrGemini: 'Google Gemini 專用轉寫',
+        asrOmni: '多模態模型（Omni 兜底）',
         asrElevenLabs: 'ElevenLabs Scribe',
         asrSherpaOnnxLocal: '本地 sherpa-onnx（實驗性）',
         asrFoundryLocalWhisper: '本地 Whisper（Foundry Local）',

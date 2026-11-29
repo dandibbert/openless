@@ -160,7 +160,9 @@ struct DictationReservation {
 #[derive(Clone)]
 struct ResolvedDictationProviders {
     asr: crate::dictation_context::ProviderInvocation,
+    asr_failover: Vec<crate::dictation_context::ProviderInvocation>,
     llm: crate::dictation_context::ProviderInvocation,
+    llm_failover: Vec<crate::dictation_context::ProviderInvocation>,
     omni: crate::dictation_context::ProviderInvocation,
     llm_error: Option<BackendError>,
 }
@@ -7350,25 +7352,34 @@ impl OpenLessBackend {
         })
     }
 
-    async fn resolve_dictation_asr_provider(
+    async fn resolve_dictation_asr_providers(
         &self,
         preferences: &crate::UserPreferences,
-    ) -> Result<crate::dictation_context::ProviderInvocation, BackendError> {
+    ) -> Result<
+        (
+            crate::dictation_context::ProviderInvocation,
+            Vec<crate::dictation_context::ProviderInvocation>,
+        ),
+        BackendError,
+    > {
         if preferences.pipeline_mode == crate::shared_types::PipelineMode::Deepseek {
-            return Ok(crate::deepseek_suite::invocation(true));
+            return Ok((crate::deepseek_suite::invocation(true), Vec::new()));
         }
-        let provider = match self
-            .resolve_session_provider(ProviderSlot::Asr, &preferences.active_asr_provider)
+        let (provider, failover) = match self
+            .resolve_session_providers(ProviderSlot::Asr, &preferences.active_asr_provider)
             .await
         {
-            Ok(provider) => provider,
+            Ok(providers) => providers,
             Err(error)
                 if error.code == BackendErrorCode::InvalidState
                     && self
                         .selected_asr_channel_is_shared_cloud(&preferences.active_asr_provider)
                         .await =>
             {
-                return self.local_asr_switch_target(preferences).ok_or(error);
+                return self
+                    .local_asr_switch_target(preferences)
+                    .map(|local| (local, Vec::new()))
+                    .ok_or(error);
             }
             Err(error) => return Err(error),
         };
@@ -7382,11 +7393,19 @@ impl OpenLessBackend {
                 )
                 .await?
                 {
-                    return Ok(local);
+                    return Ok((local, failover));
                 }
             }
         }
-        Ok(provider)
+        Ok((provider, failover))
+    }
+
+    async fn resolve_dictation_asr_provider(
+        &self,
+        preferences: &crate::UserPreferences,
+    ) -> Result<crate::dictation_context::ProviderInvocation, BackendError> {
+        let (primary, _) = self.resolve_dictation_asr_providers(preferences).await?;
+        Ok(primary)
     }
 
     async fn selected_local_asr_model_is_installed(
@@ -10757,7 +10776,8 @@ impl OpenLessBackend {
         let mut context = DictationContext::capture(
             &preferences,
             &style_pack,
-            DictationProviderInvocations::new(providers.asr, providers.llm, providers.omni),
+            DictationProviderInvocations::new(providers.asr, providers.llm, providers.omni)
+                .with_failover(providers.asr_failover, providers.llm_failover),
             hotwords,
             recent_history,
             options,
@@ -10960,37 +10980,60 @@ impl OpenLessBackend {
     ) -> Result<ResolvedDictationProviders, BackendError> {
         use crate::{dictation_context::ProviderInvocation, shared_types::PipelineMode};
         let traditional = mode != PipelineMode::Multimodal;
-        let asr = if traditional && purpose != DictationContextPurpose::QaText {
-            self.resolve_dictation_asr_provider(preferences).await?
+        let (asr, asr_failover) = if traditional && purpose != DictationContextPurpose::QaText {
+            self.resolve_dictation_asr_providers(preferences).await?
         } else {
-            ProviderInvocation::for_provider(&preferences.active_asr_provider)
+            (
+                ProviderInvocation::for_provider(&preferences.active_asr_provider),
+                Vec::new(),
+            )
         };
         let mut llm_error = None;
-        let llm = if mode == PipelineMode::Deepseek {
-            crate::deepseek_suite::invocation(false)
+        let (llm, llm_failover) = if mode == PipelineMode::Deepseek {
+            (crate::deepseek_suite::invocation(false), Vec::new())
         } else if traditional && purpose != DictationContextPurpose::AuxiliaryVoice {
             match self
-                .resolve_session_provider(ProviderSlot::Llm, &preferences.active_llm_provider)
+                .resolve_session_providers(ProviderSlot::Llm, &preferences.active_llm_provider)
                 .await
             {
-                Ok(provider) => provider,
+                Ok(providers) => providers,
                 Err(error) => {
                     llm_error = Some(error);
-                    ProviderInvocation::for_provider(&preferences.active_llm_provider)
+                    (
+                        ProviderInvocation::for_provider(&preferences.active_llm_provider),
+                        Vec::new(),
+                    )
                 }
             }
         } else {
-            ProviderInvocation::for_provider(&preferences.active_llm_provider)
+            (
+                ProviderInvocation::for_provider(&preferences.active_llm_provider),
+                Vec::new(),
+            )
         };
+        let needs_omni_in_asr = asr.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID
+            || asr_failover
+                .iter()
+                .any(|node| node.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID);
         let omni = if traditional {
-            ProviderInvocation::for_provider(&preferences.active_omni_provider)
+            if needs_omni_in_asr {
+                self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
+                    .await
+                    .unwrap_or_else(|_| {
+                        ProviderInvocation::for_provider(&preferences.active_omni_provider)
+                    })
+            } else {
+                ProviderInvocation::for_provider(&preferences.active_omni_provider)
+            }
         } else {
             self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
                 .await?
         };
         Ok(ResolvedDictationProviders {
             asr,
+            asr_failover,
             llm,
+            llm_failover,
             omni,
             llm_error,
         })
@@ -11002,6 +11045,25 @@ impl OpenLessBackend {
         preference_fallback: &str,
     ) -> Result<crate::dictation_context::ProviderInvocation, BackendError> {
         crate::provider_resolution::resolve_session_provider(
+            &self.deps.credential_store,
+            slot,
+            preference_fallback,
+        )
+        .await
+    }
+
+    async fn resolve_session_providers(
+        &self,
+        slot: ProviderSlot,
+        preference_fallback: &str,
+    ) -> Result<
+        (
+            crate::dictation_context::ProviderInvocation,
+            Vec<crate::dictation_context::ProviderInvocation>,
+        ),
+        BackendError,
+    > {
+        crate::provider_resolution::resolve_session_providers(
             &self.deps.credential_store,
             slot,
             preference_fallback,

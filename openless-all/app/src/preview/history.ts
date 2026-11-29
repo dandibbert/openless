@@ -67,6 +67,21 @@ export function createPreviewHistory(
       if (entryFor(id).hasAudioRecording !== true) throw new Error('recording not found');
       return previewRecording();
     },
+    inspectRecording(id: string) {
+      const entry = entryFor(id);
+      if (!entry.hasAudioRecording) throw new Error('recording not found');
+      return {
+        durationMs: entry.durationMs ?? 0,
+        lowerRmsDbfs: -52.0,
+        upperRmsDbfs: -21.0,
+        highRmsDbfs: -16.5,
+        peakDbfs: -2.0,
+        hasSpeech: true,
+        burstStartMs: null,
+        burstEndMs: null,
+        recommendedOptimization: 'auto' as const,
+      };
+    },
     retranscribe(id: string) {
       const entry = entryFor(id);
       if (active === id)
@@ -81,6 +96,9 @@ export function createPreviewHistory(
         ['transcribeFailed', 'emptyTranscript', 'recording'].includes(entry.errorCode ?? '');
       return {
         text,
+        asrProvider: entry.asrProvider ?? 'soniox',
+        asrModel: entry.asrModel ?? 'stt-rt-v6',
+        asrMs: 650,
         updatedEntry: shouldRepair
           ? replaceEntry({
               ...entry,

@@ -357,7 +357,10 @@ export function ChannelEditor({
   };
 
   const descriptor = presets.find((item) => item.id === providerType);
-  const isLocalEngine = descriptor?.authRequirement === 'none' && providerType !== 'apple-speech';
+  const isLocalEngine =
+    descriptor?.authRequirement === 'none' &&
+    providerType !== 'apple-speech' &&
+    providerType !== 'omni';
 
   const content = (
     <ProviderFormContext.Provider value={form}>

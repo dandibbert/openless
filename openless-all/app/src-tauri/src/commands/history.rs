@@ -350,16 +350,38 @@ pub use retranscription::HistoryRetranscriptionResult;
 /// recording are untouched; the error returns to the frontend so the user can
 /// retry.
 #[tauri::command]
+pub async fn inspect_history_recording(
+    core: CoreState<'_>,
+    session_id: String,
+) -> Result<openless_core::AudioInspection, String> {
+    if !is_valid_session_id(&session_id) {
+        return Err("historyRetranscribeInvalidId".into());
+    }
+    let path = existing_recording_path(&session_id)?;
+    let _lease = crate::persistence::acquire_recording_archive_lease(&path);
+    retranscription::inspect_recording_with_path(&core, session_id, |_| Ok(path)).await
+}
+
+#[tauri::command]
 pub async fn retranscribe_recording(
     core: CoreState<'_>,
     session_id: String,
+    channel_id: Option<String>,
+    audio_optimization: Option<String>,
 ) -> Result<HistoryRetranscriptionResult, String> {
     if !is_valid_session_id(&session_id) {
         return Err("historyRetranscribeInvalidId".into());
     }
     let path = existing_recording_path(&session_id)?;
     let _lease = crate::persistence::acquire_recording_archive_lease(&path);
-    retranscription::retranscribe_recording_with_path(&core, session_id, |_| Ok(path)).await
+    retranscription::retranscribe_recording_with_options_and_path(
+        &core,
+        session_id,
+        channel_id,
+        audio_optimization,
+        |_| Ok(path),
+    )
+    .await
 }
 
 #[tauri::command]

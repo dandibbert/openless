@@ -71,6 +71,7 @@ pub const SHARED_CLOUD_ASR_PROVIDER_TYPES: &[&str] = &[
     "iflytek",
     "tencent-cloud",
     "gemini",
+    "omni",
 ];
 
 pub const SHARED_CLOUD_LLM_PROVIDER_TYPES: &[&str] = &[
@@ -155,6 +156,7 @@ struct CloudTranscriptionPreparation {
     endpoint: String,
     advanced_config: crate::provider_rules::AdvancedAsrConfig,
     credentials: HashMap<&'static str, Option<String>>,
+    omni_provider: Option<Arc<crate::omni::OmniProvider>>,
 }
 
 impl CloudTranscriptionPreparation {
@@ -194,6 +196,99 @@ impl PreparedTranscription for PreparedCloudTranscription {
     }
 }
 
+const OMNI_ASR_TRANSCRIPTION_PROMPT: &str =
+    "Transcribe the user's speech accurately and verbatim in the original spoken language. \
+     Output only the transcribed text with natural punctuation. \
+     Do not answer questions, do not translate unless the speaker speaks multiple languages, \
+     and do not add explanations or commentary. If there is no intelligible speech, output an empty string.";
+
+struct OmniBatchAsr {
+    provider: Arc<crate::omni::OmniProvider>,
+    pcm: Mutex<Vec<u8>>,
+    cancelled: AtomicBool,
+    system_prompt: String,
+}
+
+impl OmniBatchAsr {
+    fn new(provider: Arc<crate::omni::OmniProvider>, context: &DictationContext) -> Self {
+        let mut system_prompt = OMNI_ASR_TRANSCRIPTION_PROMPT.to_string();
+        if !context.polish.working_languages.is_empty() {
+            system_prompt.push_str("\nPreferred languages: ");
+            system_prompt.push_str(&context.polish.working_languages.join(", "));
+            system_prompt.push('.');
+        }
+        if !context.polish.hotwords.is_empty() {
+            system_prompt.push_str("\nDomain vocabulary hints: ");
+            system_prompt.push_str(&context.polish.hotwords.join(", "));
+            system_prompt.push('.');
+        }
+        Self {
+            provider,
+            pcm: Mutex::new(Vec::new()),
+            cancelled: AtomicBool::new(false),
+            system_prompt,
+        }
+    }
+
+    fn consume_pcm_chunk(&self, pcm: &[u8]) {
+        if self.cancelled.load(Ordering::Acquire) || pcm.is_empty() {
+            return;
+        }
+        self.pcm.lock().extend_from_slice(pcm);
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    async fn transcribe(&self) -> Result<crate::asr::RawTranscript, BackendError> {
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(BackendError::new(
+                BackendErrorCode::Cancelled,
+                "Omni ASR transcription cancelled",
+            ));
+        }
+        let pcm = std::mem::take(&mut *self.pcm.lock());
+        let duration_ms = crate::long_recording::duration_ms(pcm.len() as u64);
+        if pcm.is_empty() {
+            return Ok(crate::asr::RawTranscript {
+                text: String::new(),
+                duration_ms,
+            });
+        }
+        let wav = crate::audio::encode_dictation_wav(&pcm)?;
+        let timeout = crate::provider_rules::whisper_transcribe_timeout(
+            duration_ms as f64 / 1_000.0,
+        );
+        let text = match tokio::time::timeout(
+            timeout,
+            self.provider.complete(&self.system_prompt, "", Some(&wav)),
+        )
+        .await
+        {
+            Ok(Ok(text)) => text,
+            Ok(Err(error)) => return Err(map_omni_error(error)),
+            Err(_) => {
+                return Err(BackendError::new(
+                    BackendErrorCode::Provider,
+                    "Omni ASR provider timed out",
+                )
+                .retryable(true))
+            }
+        };
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(BackendError::new(
+                BackendErrorCode::Cancelled,
+                "Omni ASR transcription cancelled",
+            ));
+        }
+        Ok(crate::asr::RawTranscript {
+            text: text.trim().to_string(),
+            duration_ms,
+        })
+    }
+}
+
 #[derive(Clone)]
 enum CloudTranscriptionSessionKind {
     Volcengine(Arc<VolcengineStreamingASR>),
@@ -210,6 +305,7 @@ enum CloudTranscriptionSessionKind {
     StepfunRealtime(Arc<StepfunRealtimeASR>),
     Xfyun(Arc<XfyunStreamingASR>),
     TencentCloud(Arc<TencentCloudStreamingASR>),
+    Omni(Arc<OmniBatchAsr>),
 }
 
 struct CloudTranscriptionSession {
@@ -228,12 +324,17 @@ impl TranscriptionEngine for SharedCloudTranscriptionEngine {
         context: Arc<DictationContext>,
     ) -> BoxFuture<'static, Result<Arc<dyn PreparedTranscription>, BackendError>> {
         let credentials = Arc::clone(&self.credentials);
+        let task_spawner = Arc::clone(&self.task_spawner);
         Box::pin(async move {
-            let preparation =
-                prepare_cloud_transcription(credentials.as_ref(), Arc::clone(&context)).await?;
+            let preparation = prepare_cloud_transcription_with_task_spawner(
+                credentials.as_ref(),
+                Arc::clone(&context),
+                Arc::clone(&task_spawner),
+            )
+            .await?;
             Ok(Arc::new(PreparedCloudTranscription {
                 preparation,
-                task_spawner: Arc::clone(&self.task_spawner),
+                task_spawner,
             }) as Arc<dyn PreparedTranscription>)
         })
     }
@@ -339,6 +440,7 @@ impl AudioConsumer for CloudTranscriptionSession {
             CloudTranscriptionSessionKind::TencentCloud(provider) => {
                 provider.consume_pcm_chunk(pcm)
             }
+            CloudTranscriptionSessionKind::Omni(provider) => provider.consume_pcm_chunk(pcm),
         }
     }
 }
@@ -508,6 +610,7 @@ impl TranscriptionSession for CloudTranscriptionSession {
                         .await
                         .map_err(map_tencent_asr_error)?
                 }
+                CloudTranscriptionSessionKind::Omni(provider) => provider.transcribe().await?,
             };
             Ok(TranscriptOutput {
                 text: transcript.text,
@@ -538,6 +641,7 @@ impl TranscriptionSession for CloudTranscriptionSession {
             CloudTranscriptionSessionKind::StepfunRealtime(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::Xfyun(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::TencentCloud(provider) => provider.cancel(),
+            CloudTranscriptionSessionKind::Omni(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::Gemini(_) => unreachable!(),
         }
         Box::pin(async { Ok(()) })
@@ -629,9 +733,23 @@ pub(crate) async fn asr_channel_configured(
     ))
 }
 
+#[cfg(test)]
 async fn prepare_cloud_transcription(
     credentials: &dyn CredentialStore,
     context: Arc<DictationContext>,
+) -> Result<CloudTranscriptionPreparation, BackendError> {
+    prepare_cloud_transcription_with_task_spawner(
+        credentials,
+        context,
+        Arc::new(TokioTaskSpawner),
+    )
+    .await
+}
+
+async fn prepare_cloud_transcription_with_task_spawner(
+    credentials: &dyn CredentialStore,
+    context: Arc<DictationContext>,
+    task_spawner: Arc<dyn TaskSpawner>,
 ) -> Result<CloudTranscriptionPreparation, BackendError> {
     let channel_id = context.asr.provider_id.trim().to_string();
     let provider_type = context.asr.provider_type.trim().to_string();
@@ -648,6 +766,41 @@ async fn prepare_cloud_transcription(
             BackendErrorCode::Unsupported,
             "shared cloud ASR provider is not supported",
         ));
+    }
+    let kind = crate::provider_rules::active_asr_provider_kind(&provider_type);
+    if kind == crate::provider_rules::ActiveAsrProviderKind::Omni {
+        // Resolve the active Omni multimodal provider from CredentialNamespace::Omni
+        // when the context hasn't already frozen a concrete Omni provider type.
+        let mut omni_ctx = (*context).clone();
+        if omni_ctx.omni.provider_id.trim().is_empty()
+            || omni_ctx.omni.provider_type.trim().is_empty()
+            || omni_ctx.omni.provider_type.trim() == crate::provider_rules::OMNI_ASR_PROVIDER_ID
+        {
+            if let Ok(active) = credentials.active_provider(crate::ProviderSlot::Omni).await {
+                if !active.trim().is_empty() {
+                    omni_ctx.omni.provider_id = active.clone();
+                    omni_ctx.omni.provider_type = active;
+                }
+            }
+        }
+        // Verbatim ASR transcription never runs translation inside the Omni provider.
+        omni_ctx.polish.translation_active = false;
+        let omni_provider =
+            build_omni_provider_with_task_spawner(credentials, &omni_ctx, task_spawner).await?;
+        let label = omni_provider.call_label();
+        return Ok(CloudTranscriptionPreparation {
+            context,
+            provider_type,
+            effective_provider: format!("omni:{}", label.provider),
+            bailian_protocol: crate::provider_rules::BailianProtocol::Auto,
+            kind,
+            api_key: String::new(),
+            endpoint: String::new(),
+            advanced_config: Default::default(),
+            model: label.model,
+            credentials: HashMap::new(),
+            omni_provider: Some(Arc::new(omni_provider)),
+        });
     }
     let values = read_asr_channel_credentials(credentials, &channel_id).await?;
     let value = |account: &str| values.get(account).cloned().flatten();
@@ -680,6 +833,7 @@ async fn prepare_cloud_transcription(
         advanced_config,
         model,
         credentials: values,
+        omni_provider: None,
     };
     validate_cloud_transcription_preparation(&preparation)?;
     Ok(preparation)
@@ -692,6 +846,14 @@ fn validate_cloud_transcription_preparation(
     use crate::provider_rules::ActiveAsrProviderKind;
 
     match preparation.kind {
+        ActiveAsrProviderKind::Omni => {
+            if preparation.omni_provider.is_none() {
+                return Err(BackendError::new(
+                    BackendErrorCode::InvalidArgument,
+                    "Omni multimodal provider is not configured",
+                ));
+            }
+        }
         ActiveAsrProviderKind::Bailian
         | ActiveAsrProviderKind::AssemblyAi
         | ActiveAsrProviderKind::Soniox
@@ -1141,6 +1303,17 @@ async fn build_cloud_transcription_session(
                 CloudTranscriptionSessionKind::TencentCloud(provider),
                 Some(model),
             )
+        }
+        ActiveAsrProviderKind::Omni => {
+            let omni_provider = preparation.omni_provider.clone().ok_or_else(|| {
+                BackendError::new(
+                    BackendErrorCode::InvalidArgument,
+                    "Omni multimodal provider is not configured",
+                )
+            })?;
+            let model = non_blank_owned(preparation.model.clone());
+            let batch = Arc::new(OmniBatchAsr::new(omni_provider, context));
+            (CloudTranscriptionSessionKind::Omni(batch), model)
         }
     };
     Ok((

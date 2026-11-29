@@ -57,7 +57,9 @@ impl RecoveryStrategy {
 pub(crate) struct RecoveryCandidate {
     pub(crate) pcm: Vec<u8>,
     pub(crate) strategy: RecoveryStrategy,
+    pub(crate) lower_rms_dbfs: Option<f64>,
     pub(crate) upper_rms_dbfs: Option<f64>,
+    pub(crate) high_rms_dbfs: Option<f64>,
     pub(crate) peak_dbfs: Option<f64>,
 }
 
@@ -65,6 +67,66 @@ impl RecoveryCandidate {
     pub(crate) fn is_changed(&self) -> bool {
         self.strategy != RecoveryStrategy::Unchanged
     }
+}
+
+/// User-selectable audio optimization mode for history retranscription.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RetranscribeAudioOptimization {
+    /// Send original audio first; if Soniox `stt-rt-v6` returns empty, run automatic acoustic recovery.
+    #[default]
+    Auto,
+    /// Send original archived PCM untouched without automatic acoustic recovery.
+    Original,
+    /// Boost quiet speech (+13 dB) with a zero-latency lookahead peak limiter.
+    GainAndLimit,
+    /// Detect and attenuate an isolated opening burst (-28 dB) in the first 3 seconds.
+    FirstBurstAttenuate,
+    /// Normalize speech loudness toward -18 dBFS (clamped gain) with peak limiting.
+    Normalize,
+    /// Run OpenLess's built-in DSP noise suppression & voice enhancement pipeline.
+    DspEnhance,
+}
+
+impl RetranscribeAudioOptimization {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "" | "auto" => Some(Self::Auto),
+            "original" | "none" => Some(Self::Original),
+            "gain_and_limit" => Some(Self::GainAndLimit),
+            "first_burst_attenuate" => Some(Self::FirstBurstAttenuate),
+            "normalize" | "normalize_and_limit" => Some(Self::Normalize),
+            "dsp_enhance" => Some(Self::DspEnhance),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Original => "original",
+            Self::GainAndLimit => "gain_and_limit",
+            Self::FirstBurstAttenuate => "first_burst_attenuate",
+            Self::Normalize => "normalize",
+            Self::DspEnhance => "dsp_enhance",
+        }
+    }
+}
+
+/// Acoustic summary of an archived 16 kHz mono s16le recording used to inform
+/// history retranscription UI and failover speech gating.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioInspection {
+    pub duration_ms: u64,
+    pub lower_rms_dbfs: Option<f64>,
+    pub upper_rms_dbfs: Option<f64>,
+    pub high_rms_dbfs: Option<f64>,
+    pub peak_dbfs: Option<f64>,
+    pub has_speech: bool,
+    pub burst_start_ms: Option<u64>,
+    pub burst_end_ms: Option<u64>,
+    pub recommended_optimization: RetranscribeAudioOptimization,
 }
 
 /// Returns `true` only when the actual provider that handled the segment is
@@ -97,29 +159,199 @@ pub(crate) fn prepare_candidate(pcm: &[u8]) -> RecoveryCandidate {
         return RecoveryCandidate {
             pcm: pcm.to_vec(),
             strategy: RecoveryStrategy::Unchanged,
+            lower_rms_dbfs: None,
             upper_rms_dbfs: None,
+            high_rms_dbfs: None,
             peak_dbfs: None,
         };
     }
 
     let samples = decode_s16le(pcm);
-    let (result_samples, strategy, upper_rms_dbfs, peak_dbfs) = recover_samples(&samples);
-    let out_pcm = if strategy == RecoveryStrategy::Unchanged || result_samples == samples {
+    let recovered = recover_samples(&samples);
+    let out_pcm = if recovered.strategy == RecoveryStrategy::Unchanged
+        || recovered.samples == samples
+    {
         pcm.to_vec()
     } else {
-        encode_s16le(&result_samples)
+        encode_s16le(&recovered.samples)
     };
     let effective_strategy = if out_pcm == pcm {
         RecoveryStrategy::Unchanged
     } else {
-        strategy
+        recovered.strategy
     };
 
     RecoveryCandidate {
         pcm: out_pcm,
         strategy: effective_strategy,
-        upper_rms_dbfs,
-        peak_dbfs,
+        lower_rms_dbfs: recovered.lower_rms_dbfs,
+        upper_rms_dbfs: recovered.upper_rms_dbfs,
+        high_rms_dbfs: recovered.high_rms_dbfs,
+        peak_dbfs: recovered.peak_dbfs,
+    }
+}
+
+/// Returns `true` when the PCM appears to contain real speech-like dynamic
+/// energy rather than pure silence or flat room noise. Used to avoid burning
+/// failover ASR calls on accidental silent hotkey taps.
+pub fn has_likely_speech(pcm: &[u8]) -> bool {
+    inspect_audio_pcm(pcm).has_speech
+}
+
+/// Compute acoustic summary and recommended optimization for a 16 kHz mono s16le
+/// recording without mutating it.
+pub fn inspect_audio_pcm(pcm: &[u8]) -> AudioInspection {
+    let duration_ms = crate::long_recording::duration_ms(pcm.len() as u64);
+    if pcm.len() < 2 || !pcm.len().is_multiple_of(2) {
+        return AudioInspection {
+            duration_ms,
+            lower_rms_dbfs: None,
+            upper_rms_dbfs: None,
+            high_rms_dbfs: None,
+            peak_dbfs: None,
+            has_speech: false,
+            burst_start_ms: None,
+            burst_end_ms: None,
+            recommended_optimization: RetranscribeAudioOptimization::Auto,
+        };
+    }
+    let samples = decode_s16le(pcm);
+    let levels = frame_levels(&samples);
+    if levels.is_empty() {
+        return AudioInspection {
+            duration_ms,
+            lower_rms_dbfs: None,
+            upper_rms_dbfs: None,
+            high_rms_dbfs: None,
+            peak_dbfs: None,
+            has_speech: false,
+            burst_start_ms: None,
+            burst_end_ms: None,
+            recommended_optimization: RetranscribeAudioOptimization::Auto,
+        };
+    }
+    let mut sorted = levels.clone();
+    sorted.sort_by(f64::total_cmp);
+    let lower = percentile_sorted(&sorted, 15.0);
+    let upper = percentile_sorted(&sorted, 90.0);
+    let high = percentile_sorted(&sorted, 95.0);
+    let max_abs = samples
+        .iter()
+        .map(|&s| i32::from(s).abs())
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let peak = 20.0 * (f64::from(max_abs) / 32768.0).log10();
+
+    // Dynamic speech exceeds both absolute floor and dynamic range above room noise.
+    let has_speech = (high >= -48.0 && (high - lower) >= 10.0)
+        || (upper >= -34.0 && peak >= -24.0 && (high - lower) >= 6.0);
+
+    let burst_region = if upper >= -26.0 || high >= -20.0 {
+        first_burst(&levels, upper).map(|(left, right)| {
+            (
+                (left as u64) * 1_000 / (RATE as u64),
+                (right as u64) * 1_000 / (RATE as u64),
+            )
+        })
+    } else {
+        None
+    };
+
+    let recommended_optimization = if burst_region.is_some() {
+        RetranscribeAudioOptimization::FirstBurstAttenuate
+    } else if high >= -45.0 && (high - lower) >= 15.0 && upper <= -26.0 && peak <= -5.0 {
+        RetranscribeAudioOptimization::GainAndLimit
+    } else if has_speech && (upper <= -24.0 || peak >= -0.5) {
+        RetranscribeAudioOptimization::Normalize
+    } else {
+        RetranscribeAudioOptimization::Auto
+    };
+
+    AudioInspection {
+        duration_ms,
+        lower_rms_dbfs: Some(lower),
+        upper_rms_dbfs: Some(upper),
+        high_rms_dbfs: Some(high),
+        peak_dbfs: Some(peak),
+        has_speech,
+        burst_start_ms: burst_region.map(|(s, _)| s),
+        burst_end_ms: burst_region.map(|(_, e)| e),
+        recommended_optimization,
+    }
+}
+
+/// Apply an explicit user-selected audio optimization to a PCM copy for
+/// retranscription. Returns `(processed_pcm, applied_label)`.
+pub fn apply_audio_optimization(
+    pcm: &[u8],
+    mode: RetranscribeAudioOptimization,
+) -> (Vec<u8>, &'static str) {
+    if pcm.len() < 2 || !pcm.len().is_multiple_of(2) {
+        return (pcm.to_vec(), "unchanged");
+    }
+    match mode {
+        RetranscribeAudioOptimization::Auto | RetranscribeAudioOptimization::Original => {
+            (pcm.to_vec(), mode.as_str())
+        }
+        RetranscribeAudioOptimization::GainAndLimit => {
+            let samples = decode_s16le(pcm);
+            (encode_s16le(&gain_and_limit(&samples)), "gain_and_limit")
+        }
+        RetranscribeAudioOptimization::FirstBurstAttenuate => {
+            let samples = decode_s16le(pcm);
+            let levels = frame_levels(&samples);
+            if levels.is_empty() {
+                return (pcm.to_vec(), "unchanged");
+            }
+            let upper = percentile(&levels, 90.0);
+            if let Some((left, right)) = first_burst(&levels, upper) {
+                (
+                    encode_s16le(&attenuate_region(&samples, left, right)),
+                    "first_burst_attenuate",
+                )
+            } else {
+                (pcm.to_vec(), "unchanged")
+            }
+        }
+        RetranscribeAudioOptimization::Normalize => {
+            let samples = decode_s16le(pcm);
+            let levels = frame_levels(&samples);
+            if levels.is_empty() {
+                return (pcm.to_vec(), "unchanged");
+            }
+            let upper = percentile(&levels, 90.0);
+            let target_upper_dbfs = -18.0_f64;
+            let gain_db = (target_upper_dbfs - upper).clamp(-12.0, 20.0);
+            (
+                encode_s16le(&gain_and_limit_with_db(&samples, gain_db)),
+                "normalize",
+            )
+        }
+        RetranscribeAudioOptimization::DspEnhance => {
+            let samples = decode_s16le(pcm);
+            let mut processor = crate::AudioProcessor::new(crate::AudioProcessingConfig {
+                enhancement_enabled: true,
+                echo_cancellation_enabled: false,
+                dsp: Default::default(),
+            });
+            let mut out = Vec::with_capacity(pcm.len());
+            // Process in 10 ms frames (160 samples at 16 kHz) matching live DSP cadence.
+            for chunk in samples.chunks(160) {
+                let floats: Vec<f32> = chunk.iter().map(|&s| f32::from(s) / 32768.0).collect();
+                if let Some(processed) = processor.process(&floats, 1, RATE as u32) {
+                    out.extend_from_slice(&processed.pcm_i16_le);
+                }
+            }
+            if let Some(tail) = processor.finish() {
+                out.extend_from_slice(&tail.pcm_i16_le);
+            }
+            if out.is_empty() {
+                (pcm.to_vec(), "unchanged")
+            } else {
+                (out, "dsp_enhance")
+            }
+        }
     }
 }
 
@@ -257,12 +489,16 @@ fn attenuate_region(samples: &[i16], start: usize, end: usize) -> Vec<i16> {
 /// Apply +13 dB gain followed by a zero-latency lookahead peak limiter
 /// matching `volume=13dB,alimiter=limit=0.830:attack=5:release=60:level=false:latency=true`.
 fn gain_and_limit(samples: &[i16]) -> Vec<i16> {
+    gain_and_limit_with_db(samples, GAIN_DB)
+}
+
+fn gain_and_limit_with_db(samples: &[i16], gain_db: f64) -> Vec<i16> {
     let n = samples.len();
     if n == 0 {
         return Vec::new();
     }
 
-    let pre_gain = 10_f64.powf(GAIN_DB / 20.0);
+    let pre_gain = 10_f64.powf(gain_db / 20.0);
     let mut gained = Vec::with_capacity(n);
     let mut req = Vec::with_capacity(n);
     for &s in samples {
@@ -328,10 +564,26 @@ fn gain_and_limit(samples: &[i16]) -> Vec<i16> {
     out
 }
 
-fn recover_samples(samples: &[i16]) -> (Vec<i16>, RecoveryStrategy, Option<f64>, Option<f64>) {
+struct RecoveredSamples {
+    samples: Vec<i16>,
+    strategy: RecoveryStrategy,
+    lower_rms_dbfs: Option<f64>,
+    upper_rms_dbfs: Option<f64>,
+    high_rms_dbfs: Option<f64>,
+    peak_dbfs: Option<f64>,
+}
+
+fn recover_samples(samples: &[i16]) -> RecoveredSamples {
     let levels = frame_levels(samples);
     if levels.is_empty() {
-        return (samples.to_vec(), RecoveryStrategy::Unchanged, None, None);
+        return RecoveredSamples {
+            samples: samples.to_vec(),
+            strategy: RecoveryStrategy::Unchanged,
+            lower_rms_dbfs: None,
+            upper_rms_dbfs: None,
+            high_rms_dbfs: None,
+            peak_dbfs: None,
+        };
     }
 
     let mut sorted = levels.clone();
@@ -350,33 +602,41 @@ fn recover_samples(samples: &[i16]) -> (Vec<i16>, RecoveryStrategy, Option<f64>,
 
     // Silence and near-constant noise lack speech dynamic range; never amplify noise floor.
     if high >= -45.0 && (high - lower) >= 15.0 && upper <= -26.0 && peak <= -5.0 {
-        return (
-            gain_and_limit(samples),
-            RecoveryStrategy::GainAndLimit,
-            Some(upper),
-            Some(peak),
-        );
+        return RecoveredSamples {
+            samples: gain_and_limit(samples),
+            strategy: RecoveryStrategy::GainAndLimit,
+            lower_rms_dbfs: Some(lower),
+            upper_rms_dbfs: Some(upper),
+            high_rms_dbfs: Some(high),
+            peak_dbfs: Some(peak),
+        };
     }
 
-    if upper >= -20.0 {
+    // Cover pauses that pull p90 slightly below -20 dBFS (e.g. -20.03 dBFS with 0 dBFS opening
+    // burst) while `first_burst` keeps strict isolation, width, and before/after contrast checks.
+    if upper >= -26.0 || high >= -20.0 {
         if let Some((left, right)) = first_burst(&levels, upper) {
             let start_ms = (left as u64) * 1_000 / (RATE as u64);
             let end_ms = (right as u64) * 1_000 / (RATE as u64);
-            return (
-                attenuate_region(samples, left, right),
-                RecoveryStrategy::FirstBurstAttenuate { start_ms, end_ms },
-                Some(upper),
-                Some(peak),
-            );
+            return RecoveredSamples {
+                samples: attenuate_region(samples, left, right),
+                strategy: RecoveryStrategy::FirstBurstAttenuate { start_ms, end_ms },
+                lower_rms_dbfs: Some(lower),
+                upper_rms_dbfs: Some(upper),
+                high_rms_dbfs: Some(high),
+                peak_dbfs: Some(peak),
+            };
         }
     }
 
-    (
-        samples.to_vec(),
-        RecoveryStrategy::Unchanged,
-        Some(upper),
-        Some(peak),
-    )
+    RecoveredSamples {
+        samples: samples.to_vec(),
+        strategy: RecoveryStrategy::Unchanged,
+        lower_rms_dbfs: Some(lower),
+        upper_rms_dbfs: Some(upper),
+        high_rms_dbfs: Some(high),
+        peak_dbfs: Some(peak),
+    }
 }
 
 #[cfg(test)]
@@ -543,5 +803,77 @@ mod tests {
         assert!(!is_eligible("soniox", None, None));
         assert!(!is_eligible("volcengine", Some("stt-rt-v6"), None));
         assert!(!is_eligible("soniox", Some("stt-rt-v6"), Some(&local)));
+    }
+
+    #[test]
+    fn burst_below_minus20_p90_is_recovered_and_inspected() {
+        // Mirrors real 15:20 failing clip: pauses pull p90 (`upper`) slightly below
+        // -20 dBFS (~ -22 dBFS), while p95 (`high`) is loud and an isolated 70 ms
+        // clipping burst sits at 1355..1425 ms.
+        let mut samples = tone(2200, 60.0); // 11 s quiet bed
+        let burst = tone(14, 32_700.0); // 70 ms clipping burst at 1355 ms (frame 271)
+        samples[271 * HOP..285 * HOP].copy_from_slice(&burst);
+        // Short speech bursts totaling ~9% of frames so p90 stays around -22..-21 dBFS
+        // while p95 exceeds -20 dBFS.
+        let speech = tone(180, 12_000.0);
+        samples[900 * HOP..1080 * HOP].copy_from_slice(&speech);
+
+        let pcm = encode_s16le(&samples);
+        let candidate = prepare_candidate(&pcm);
+        assert!(
+            matches!(candidate.strategy, RecoveryStrategy::FirstBurstAttenuate { .. }),
+            "expected FirstBurstAttenuate, got {:?} (upper={:?} high={:?} peak={:?})",
+            candidate.strategy,
+            candidate.upper_rms_dbfs,
+            candidate.high_rms_dbfs,
+            candidate.peak_dbfs,
+        );
+
+        let inspection = inspect_audio_pcm(&pcm);
+        assert!(inspection.has_speech);
+        assert!(inspection.burst_start_ms.is_some());
+        assert_eq!(
+            inspection.recommended_optimization,
+            RetranscribeAudioOptimization::FirstBurstAttenuate
+        );
+    }
+
+    #[test]
+    fn speech_detector_rejects_silence_and_steady_noise() {
+        let silence = encode_s16le(&vec![0_i16; RATE]);
+        assert!(!has_likely_speech(&silence));
+
+        let steady_noise = encode_s16le(&tone(400, 100.0));
+        assert!(!has_likely_speech(&steady_noise));
+
+        let mut speech_clip = tone(400, 40.0);
+        let speech = tone(120, 4_000.0);
+        speech_clip[100 * HOP..220 * HOP].copy_from_slice(&speech);
+        assert!(has_likely_speech(&encode_s16le(&speech_clip)));
+    }
+
+    #[test]
+    fn explicit_audio_optimizations_transform_pcm() {
+        let mut samples = tone(400, 50.0);
+        let speech = tone(120, 1_000.0);
+        samples[100 * HOP..220 * HOP].copy_from_slice(&speech);
+        let pcm = encode_s16le(&samples);
+
+        let (orig, orig_label) =
+            apply_audio_optimization(&pcm, RetranscribeAudioOptimization::Original);
+        assert_eq!(orig, pcm);
+        assert_eq!(orig_label, "original");
+
+        let (norm, norm_label) =
+            apply_audio_optimization(&pcm, RetranscribeAudioOptimization::Normalize);
+        assert_eq!(norm_label, "normalize");
+        assert_eq!(norm.len(), pcm.len());
+        assert_ne!(norm, pcm);
+
+        let (dsp, dsp_label) =
+            apply_audio_optimization(&pcm, RetranscribeAudioOptimization::DspEnhance);
+        assert_eq!(dsp_label, "dsp_enhance");
+        assert!(!dsp.is_empty());
+        assert!(dsp.len().is_multiple_of(2));
     }
 }

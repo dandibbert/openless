@@ -183,7 +183,8 @@ export const es: typeof zhCN = {
     replace: 'Reemplazar datos locales sincronizados por los de la nube',
     replaceWarning:
       'Se reemplazarán los datos locales incluidos. Elige combinar para conservar cambios locales.',
-    mergeOverwriteDirection: 'En un conflicto, la versión local reemplaza la entrada de la nube al sincronizar. La versión de la nube reemplaza la entrada local.',
+    mergeOverwriteDirection:
+      'En un conflicto, la versión local reemplaza la entrada de la nube al sincronizar. La versión de la nube reemplaza la entrada local.',
     restoreCheck: 'He revisado el modo y las decisiones sobre conflictos.',
     applyRestore: 'Confirmar restauración',
     conflictProgress: '{{selected}} de {{total}} conflictos resueltos',
@@ -835,6 +836,30 @@ export const es: typeof zhCN = {
       Provider: 'Error de reconocimiento; revisa el canal o la red',
       InvalidId: 'El identificador de grabación no es válido',
     },
+    retranscribePanel: {
+      title: 'Opciones de retranscripción',
+      quickOpen: 'Cambiar modelo / optimizar audio',
+      inspecting: 'Analizando audio…',
+      peakLabel: 'Pico {{value}} dBFS',
+      loudnessLabel: 'Sonoridad {{value}} dBFS',
+      burstDetected: 'Pico inicial detectado en {{seconds}}s',
+      lowSpeechHint: 'Energía de voz baja detectada',
+      modelLabel: 'Modelo / canal',
+      currentDefault: 'ASR principal actual',
+      omniOption: 'Multimodal (Omni)',
+      optimizationLabel: 'Optimización de audio',
+      recommended: 'Recomendado',
+      run: 'Iniciar retranscripción',
+      hint: 'Solo se aplica a esta retranscripción sin cambiar tu ASR predeterminado ni el WAV original.',
+      opt: {
+        auto: 'Recuperación automática',
+        original: 'Audio original (sin procesar)',
+        first_burst_attenuate: 'Atenuar pico inicial (-28 dB)',
+        gain_and_limit: 'Realzar voz baja (+13 dB + limitador)',
+        normalize: 'Normalizar volumen + limitador',
+        dsp_enhance: 'Reducción de ruido y mejora de voz integradas',
+      },
+    },
     showRaw: 'Mostrar transcripción original',
     hideRaw: 'Ocultar transcripción original',
     rawLabel: 'Original',
@@ -1229,7 +1254,8 @@ export const es: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: 'Compartir los nombres de las aplicaciones con Ask',
-      description: 'Al abrir Ask, registra los nombres de la aplicación activa y de las abiertas para enviarlos al modelo junto con la pregunta. No se lee el contenido de las ventanas.',
+      description:
+        'Al abrir Ask, registra los nombres de la aplicación activa y de las abiertas para enviarlos al modelo junto con la pregunta. No se lee el contenido de las ventanas.',
       saveFailed: 'No se pudo actualizar el permiso para compartir el contexto del escritorio.',
     },
     title: 'Pregunta lo que quieras',
@@ -1299,8 +1325,7 @@ export const es: typeof zhCN = {
       voiceEnhancementTitle: 'Mejora de voz y supresión de reproducción',
       cursorContextTitle: 'Percepción',
       startupDiagnosticsTitle: 'Diagnóstico de inicio',
-      cursorContextHint:
-        'Activado de forma predeterminada.',
+      cursorContextHint: 'Activado de forma predeterminada.',
     },
     advancedGroups: {
       recording: 'Grabación',
@@ -1375,8 +1400,7 @@ export const es: typeof zhCN = {
 
       title: 'Hábitos de expresión',
       enabled: 'Aprender hábitos de expresión',
-      description:
-        'Aprende preferencias de saltos de línea y puntuación para futuras mejoras.',
+      description: 'Aprende preferencias de saltos de línea y puntuación para futuras mejoras.',
       status: '{{count}} preferencias estables',
       clear: 'Borrar hábitos',
       error: 'No se pudieron leer o guardar los hábitos.',
@@ -1513,8 +1537,7 @@ export const es: typeof zhCN = {
           'Usa la cancelación de eco, reducción de ruido y ganancia automática del dispositivo.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint:
-          'Compara el espectro de la grabación antes y después del procesamiento.',
+        spectrumHint: 'Compara el espectro de la grabación antes y después del procesamiento.',
         spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: 'Esperando grabación',
         presets: 'Equalizer presets',
@@ -1529,10 +1552,8 @@ export const es: typeof zhCN = {
         aecOff: 'Desactivado',
         aecLight: 'Ligero (poca CPU)',
         aecModel: 'Modelo (más potente)',
-        aecModelHint:
-          'Mayor cancelación de eco con más uso de CPU.',
-        aecHint:
-          'Reduce el sonido de los altavoces captado por el micrófono.',
+        aecModelHint: 'Mayor cancelación de eco con más uso de CPU.',
+        aecHint: 'Reduce el sonido de los altavoces captado por el micrófono.',
         buffer: 'Búfer de salida',
         noise: 'Noise reduction',
         dereverb: 'Comb filter',
@@ -1549,12 +1570,10 @@ export const es: typeof zhCN = {
         target: 'Target level',
         attack: 'Attack speed',
         decay: 'Release speed',
-        vadHint:
-          'Reduce el volumen de los pasajes silenciosos.',
+        vadHint: 'Reduce el volumen de los pasajes silenciosos.',
         threshold: 'Speech gate threshold',
         tone: 'Tone and room adjustments',
-        combHint:
-          'Ajusta la resonancia y el tono de la voz.',
+        combHint: 'Ajusta la resonancia y el tono de la voz.',
         preamp: 'Equalizer preamp',
         order: 'Processing order',
         up: 'Move up',
@@ -1714,6 +1733,7 @@ export const es: typeof zhCN = {
       llmTitle: 'Canales de procesamiento de texto',
       asrTitle: 'Canales de reconocimiento de voz',
       current: 'En uso',
+      failoverRank: 'Respaldo {{rank}}',
       enabled: 'Activado',
       disabled: 'Desactivado',
       enabledFor: 'Activar {{name}}',
@@ -1779,6 +1799,9 @@ export const es: typeof zhCN = {
       localModelEmpty: 'Todavía no se ha descargado ningún modelo local',
       appleSpeechLocalNote:
         'Apple Speech usa el motor integrado del sistema; no es necesario elegir un modelo.',
+      omniAsrBridgeShort: 'Usa el modelo de la pestaña Multimodal',
+      omniAsrBridgeNote:
+        'Reutiliza el modelo configurado en la pestaña Multimodal para transcribir voz. Arrástralo debajo de tu ASR principal como respaldo automático.',
       localEngineNote:
         'Puedes elegir los modelos descargados en la lista de arriba. Descarga y administra otros desde Modelos locales.',
       localTag: 'Local',
@@ -1834,6 +1857,7 @@ export const es: typeof zhCN = {
         asrSoniox: 'ASR en tiempo real de Soniox',
         asrAssemblyAi: 'ASR en tiempo real de AssemblyAI',
         asrGemini: 'Google Gemini Transcribe',
+        asrOmni: 'Multimodal (respaldo Omni)',
         asrTencentCloud: 'ASR en tiempo real Hunyuan de Tencent Cloud',
         asrBailian: 'Alibaba Bailian ASR en tiempo real',
         asrBailianQwen3: 'Bailian Qwen3 ASR en tiempo real',

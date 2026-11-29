@@ -956,7 +956,7 @@ impl DictationEngine for PipelineDictationEngine {
                         local_fallback_used = true;
                         transcript
                     } else {
-                        match retry_archive {
+                        let primary_failure = match retry_archive {
                             Some((retry_archive, retry_bytes)) => {
                                 archive_replayed = true;
                                 let soniox_mode = if context.recording.archive_processed
@@ -984,10 +984,61 @@ impl DictationEngine for PipelineDictationEngine {
                                     Ok((transcript, label, metadata)) => {
                                         asr_call_label = label;
                                         asr_metadata = metadata;
-                                        transcript
+                                        Ok(transcript)
                                     }
                                     Err((error, label)) => {
                                         asr_call_label = label.or(asr_call_label);
+                                        Err(error)
+                                    }
+                                }
+                            }
+                            None => {
+                                let error = if cancelled {
+                                    cancelled_error(
+                                        "dictation was cancelled while transcription was finishing",
+                                    )
+                                } else {
+                                    first_error
+                                };
+                                Err(error)
+                            }
+                        };
+                        match primary_failure {
+                            Ok(transcript) => transcript,
+                            Err(error) => {
+                                let has_valid_audio = buffered.as_ref().is_none_or(|buffer| {
+                                    buffer.has_nonzero_pcm()
+                                        && buffer.received_pcm_bytes() >= MIN_VALID_PCM_BYTES
+                                });
+                                let failover_result = if !cancelled
+                                    && !session.cancelled.load(Ordering::Acquire)
+                                    && !context.asr_failover.is_empty()
+                                    && has_valid_audio
+                                {
+                                    try_asr_channel_failover(
+                                        &transcription_engine,
+                                        &context,
+                                        &session,
+                                        session_id,
+                                        &progress,
+                                        archive.as_ref(),
+                                        captured_pcm_bytes,
+                                        captured_duration_ms,
+                                        false,
+                                        "primary_error",
+                                    )
+                                    .await
+                                } else {
+                                    Ok(None)
+                                };
+                                match failover_result {
+                                    Ok(Some((recovered, label, metadata))) => {
+                                        archive_replayed = true;
+                                        asr_call_label = label.or(asr_call_label);
+                                        asr_metadata = metadata;
+                                        recovered
+                                    }
+                                    Ok(None) => {
                                         demote_failed_archive(
                                             archive.as_ref(),
                                             context.output_target,
@@ -1005,88 +1056,112 @@ impl DictationEngine for PipelineDictationEngine {
                                         failure.asr_call_label = asr_call_label;
                                         return Err(failure);
                                     }
+                                    Err((cancel_err, label)) => {
+                                        demote_failed_archive(
+                                            archive.as_ref(),
+                                            context.output_target,
+                                            &mut has_audio_recording,
+                                        )
+                                        .await;
+                                        remove_session(&sessions, session_id, &session);
+                                        let mut failure = EngineFailure::new(
+                                            cancel_err,
+                                            EngineFailureStage::Transcribing,
+                                        );
+                                        failure.asr_ms =
+                                            Some(asr_started.elapsed().as_millis() as u64);
+                                        failure.has_audio_recording = has_audio_recording;
+                                        failure.asr_call_label = label.or(asr_call_label);
+                                        return Err(failure);
+                                    }
                                 }
-                            }
-                            None => {
-                                demote_failed_archive(
-                                    archive.as_ref(),
-                                    context.output_target,
-                                    &mut has_audio_recording,
-                                )
-                                .await;
-                                remove_session(&sessions, session_id, &session);
-                                let error = if cancelled {
-                                    cancelled_error(
-                                        "dictation was cancelled while transcription was finishing",
-                                    )
-                                } else {
-                                    first_error
-                                };
-                                let mut failure =
-                                    EngineFailure::new(error, EngineFailureStage::Transcribing);
-                                failure.asr_ms = Some(asr_started.elapsed().as_millis() as u64);
-                                failure.has_audio_recording = has_audio_recording;
-                                failure.asr_call_label = asr_call_label;
-                                return Err(failure);
                             }
                         }
                     }
                 }
             };
-            let soniox_v6_eligible = context.recording.archive_processed
-                && crate::asr::soniox_recovery::is_eligible(
-                    &context.asr.provider_type,
-                    context.asr.model.as_deref(),
-                    asr_call_label.as_ref(),
-                );
+            let is_soniox_v6_model = crate::asr::soniox_recovery::is_eligible(
+                &context.asr.provider_type,
+                context.asr.model.as_deref(),
+                asr_call_label.as_ref(),
+            );
+            let soniox_v6_eligible = context.recording.archive_processed && is_soniox_v6_model;
             if !long_recording
                 && !archive_replayed
                 && !local_fallback_used
                 && !local_won_race
                 && transcript.text.trim().is_empty()
-                && soniox_v6_eligible
                 && !session.cancelled.load(Ordering::Acquire)
             {
-                if let Some(prepared) = prepared.as_ref() {
-                    if let Some((retry_archive, retry_bytes)) =
-                        validate_retry_archive_bytes(archive.as_ref(), true, captured_pcm_bytes)
-                            .await
-                    {
-                        let entry = if context.recording.transcribe_after_stop {
-                            "stable"
-                        } else {
-                            "live"
-                        };
-                        match try_soniox_short_empty_recovery(
-                            Arc::clone(prepared),
-                            Arc::clone(&session),
-                            session_id,
-                            Arc::clone(&progress),
-                            retry_archive,
-                            retry_bytes,
-                            captured_duration_ms,
-                            entry,
-                            asr_call_label.as_ref(),
-                        )
-                        .await
+                let entry = if context.recording.transcribe_after_stop {
+                    "stable"
+                } else {
+                    "live"
+                };
+                if soniox_v6_eligible {
+                    if let Some(prepared) = prepared.as_ref() {
+                        if let Some((retry_archive, retry_bytes)) =
+                            validate_retry_archive_bytes(archive.as_ref(), true, captured_pcm_bytes)
+                                .await
                         {
-                            Ok(Some((recovered, label, metadata))) => {
-                                transcript = recovered;
-                                asr_call_label = label.or(asr_call_label);
-                                asr_metadata = metadata;
+                            match try_soniox_short_empty_recovery(
+                                Arc::clone(prepared),
+                                Arc::clone(&session),
+                                session_id,
+                                Arc::clone(&progress),
+                                retry_archive,
+                                retry_bytes,
+                                captured_duration_ms,
+                                entry,
+                                asr_call_label.as_ref(),
+                            )
+                            .await
+                            {
+                                Ok(Some((recovered, label, metadata))) => {
+                                    transcript = recovered;
+                                    asr_call_label = label.or(asr_call_label);
+                                    asr_metadata = metadata;
+                                }
+                                Ok(None) => {}
+                                Err((error, label)) => {
+                                    remove_session(&sessions, session_id, &session);
+                                    let mut failure =
+                                        EngineFailure::new(error, EngineFailureStage::Transcribing);
+                                    failure.duration_ms = Some(captured_duration_ms);
+                                    failure.has_audio_recording = has_audio_recording;
+                                    failure.asr_call_label = label.or(asr_call_label);
+                                    return Err(failure);
+                                }
                             }
-                            Ok(None) => {}
-                            Err((error, label)) => {
-                                remove_session(&sessions, session_id, &session);
-                                let mut failure =
-                                    EngineFailure::new(error, EngineFailureStage::Transcribing);
-                                failure.duration_ms = Some(captured_duration_ms);
-                                failure.has_audio_recording = has_audio_recording;
-                                failure.asr_call_label = label.or(asr_call_label);
-                                return Err(failure);
-                            }
+                        } else {
+                            let archive_available =
+                                archive.as_ref().is_some_and(|a| a.is_available());
+                            let archive_len = match archive.as_ref() {
+                                Some(a) => a.pcm_byte_len().await.ok(),
+                                None => None,
+                            };
+                            log::info!(
+                                "[soniox-recovery] session_id={} entry={} skipped reason=archive_validation_failed available={} archive_bytes={:?} captured_bytes={}",
+                                session_id,
+                                entry,
+                                archive_available,
+                                archive_len,
+                                captured_pcm_bytes,
+                            );
                         }
+                    } else {
+                        log::info!(
+                            "[soniox-recovery] session_id={} entry={} skipped reason=prepared_unavailable",
+                            session_id,
+                            entry,
+                        );
                     }
+                } else if is_soniox_v6_model {
+                    log::info!(
+                        "[soniox-recovery] session_id={} entry={} skipped reason=archive_not_processed",
+                        session_id,
+                        entry,
+                    );
                 }
             } else if long_recording
                 && !archive_replayed
@@ -1130,6 +1205,43 @@ impl DictationEngine for PipelineDictationEngine {
                                 return Err(failure);
                             }
                         }
+                    }
+                }
+            }
+            if transcript.text.trim().is_empty()
+                && !local_fallback_used
+                && !local_won_race
+                && !context.asr_failover.is_empty()
+                && !session.cancelled.load(Ordering::Acquire)
+            {
+                match try_asr_channel_failover(
+                    &transcription_engine,
+                    &context,
+                    &session,
+                    session_id,
+                    &progress,
+                    archive.as_ref(),
+                    captured_pcm_bytes,
+                    captured_duration_ms,
+                    true,
+                    "empty_transcript",
+                )
+                .await
+                {
+                    Ok(Some((recovered, label, metadata))) => {
+                        transcript = recovered;
+                        asr_call_label = label.or(asr_call_label);
+                        asr_metadata = metadata;
+                    }
+                    Ok(None) => {}
+                    Err((error, label)) => {
+                        remove_session(&sessions, session_id, &session);
+                        let mut failure =
+                            EngineFailure::new(error, EngineFailureStage::Transcribing);
+                        failure.duration_ms = Some(captured_duration_ms);
+                        failure.has_audio_recording = has_audio_recording;
+                        failure.asr_call_label = label.or(asr_call_label);
+                        return Err(failure);
                     }
                 }
             }
@@ -1346,13 +1458,13 @@ impl DictationEngine for PipelineDictationEngine {
                         Arc::new(updated)
                     },
                 );
-                let output = if let Some(error) = context.deferred_llm_error.clone() {
+                let mut output = if let Some(error) = context.deferred_llm_error.clone() {
                     Err(error)
                 } else if long_recording {
                     polish_long_recording(
                         Arc::clone(&polisher),
                         session_id,
-                        polish_context,
+                        Arc::clone(&polish_context),
                         transcript.text.clone(),
                         &session.cancelled,
                     )
@@ -1361,12 +1473,92 @@ impl DictationEngine for PipelineDictationEngine {
                     polisher
                         .polish(
                             session_id,
-                            polish_context,
+                            Arc::clone(&polish_context),
                             transcript.text.clone(),
-                            polish_partials,
+                            Arc::clone(&polish_partials),
                         )
                         .await
                 };
+                if output.is_err()
+                    && context.deferred_llm_error.is_none()
+                    && !context.llm_failover.is_empty()
+                    && !session.cancelled.load(Ordering::Acquire)
+                {
+                    let total_backups = context.llm_failover.len();
+                    for (index, backup_llm) in context.llm_failover.iter().enumerate() {
+                        if session.cancelled.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let mut backup_ctx = (*polish_context).clone();
+                        backup_ctx.llm = backup_llm.clone();
+                        let backup_ctx = Arc::new(backup_ctx);
+                        let backup_session_id = SessionId::new();
+                        log::info!(
+                            "[dictation-failover] session_id={} slot=llm attempt={}/{} channel={} provider={} model={:?}",
+                            session_id,
+                            index + 1,
+                            total_backups,
+                            backup_llm.provider_id,
+                            backup_llm.provider_type,
+                            backup_llm.model,
+                        );
+                        let attempt = if long_recording {
+                            polish_long_recording(
+                                Arc::clone(&polisher),
+                                backup_session_id,
+                                backup_ctx,
+                                transcript.text.clone(),
+                                &session.cancelled,
+                            )
+                            .await
+                        } else {
+                            polisher
+                                .polish(
+                                    backup_session_id,
+                                    backup_ctx,
+                                    transcript.text.clone(),
+                                    Arc::clone(&polish_partials),
+                                )
+                                .await
+                        };
+                        match attempt {
+                            Ok(polished) if !polished.text.trim().is_empty() => {
+                                log::info!(
+                                    "[dictation-failover] session_id={} slot=llm succeeded attempt={}/{} channel={} provider={} model={:?}",
+                                    session_id,
+                                    index + 1,
+                                    total_backups,
+                                    backup_llm.provider_id,
+                                    backup_llm.provider_type,
+                                    backup_llm.model,
+                                );
+                                output = Ok(polished);
+                                break;
+                            }
+                            Ok(_) => {
+                                log::warn!(
+                                    "[dictation-failover] session_id={} slot=llm attempt={}/{} empty_output channel={} provider={}",
+                                    session_id,
+                                    index + 1,
+                                    total_backups,
+                                    backup_llm.provider_id,
+                                    backup_llm.provider_type,
+                                );
+                            }
+                            Err(err) => {
+                                log::warn!(
+                                    "[dictation-failover] session_id={} slot=llm attempt={}/{} failed channel={} provider={} code={:?}",
+                                    session_id,
+                                    index + 1,
+                                    total_backups,
+                                    backup_llm.provider_id,
+                                    backup_llm.provider_type,
+                                    err.code,
+                                );
+                            }
+                        }
+                    }
+                }
                 let result = match output {
                     Ok(text) => (text, false),
                     // Offline after local recognition: the raw transcript is the
@@ -2026,13 +2218,15 @@ async fn try_soniox_short_empty_recovery(
 
     if !candidate.is_changed() {
         log::info!(
-            "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} upper_dbfs={:?} peak_dbfs={:?} chars=0 elapsed_ms={}",
+            "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} lower_dbfs={:?} upper_dbfs={:?} high_dbfs={:?} peak_dbfs={:?} chars=0 elapsed_ms={}",
             session_id,
             entry,
             model,
             candidate.strategy.as_log_name(),
             region,
+            candidate.lower_rms_dbfs,
             candidate.upper_rms_dbfs,
+            candidate.high_rms_dbfs,
             candidate.peak_dbfs,
             recovery_started.elapsed().as_millis() as u64,
         );
@@ -2053,13 +2247,15 @@ async fn try_soniox_short_empty_recovery(
         Ok((mut recovered, label, metadata)) => {
             let chars = recovered.text.trim().chars().count();
             log::info!(
-                "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} upper_dbfs={:?} peak_dbfs={:?} chars={} elapsed_ms={}",
+                "[soniox-recovery] session_id={} entry={} model={} strategy={} region_ms={} lower_dbfs={:?} upper_dbfs={:?} high_dbfs={:?} peak_dbfs={:?} chars={} elapsed_ms={}",
                 session_id,
                 entry,
                 model,
                 candidate.strategy.as_log_name(),
                 region,
+                candidate.lower_rms_dbfs,
                 candidate.upper_rms_dbfs,
+                candidate.high_rms_dbfs,
                 candidate.peak_dbfs,
                 chars,
                 recovery_started.elapsed().as_millis() as u64,
@@ -2091,6 +2287,174 @@ async fn try_soniox_short_empty_recovery(
             Ok(None)
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn try_asr_channel_failover(
+    transcription_engine: &Arc<dyn TranscriptionEngine>,
+    base_context: &Arc<DictationContext>,
+    session: &Arc<PipelineSession>,
+    session_id: SessionId,
+    progress: &Arc<dyn EngineProgressSink>,
+    archive: Option<&Arc<dyn RecordingArchive>>,
+    captured_pcm_bytes: u64,
+    captured_duration_ms: u64,
+    require_speech_energy: bool,
+    reason: &'static str,
+) -> Result<Option<AsrAttempt>, (BackendError, Option<crate::auxiliary::AsrCallLabel>)> {
+    if base_context.asr_failover.is_empty() || session.cancelled.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let Some((retry_archive, retry_bytes)) =
+        validate_retry_archive_bytes(archive, false, captured_pcm_bytes).await
+    else {
+        log::info!(
+            "[dictation-failover] session_id={} slot=asr reason={} skipped=archive_unavailable",
+            session_id,
+            reason,
+        );
+        return Ok(None);
+    };
+
+    if require_speech_energy && retry_bytes <= crate::long_recording::RECOVERY_CHUNK_BYTES as u64 {
+        if let Ok(len) = usize::try_from(retry_bytes) {
+            if let Ok(pcm) = retry_archive.read_pcm_range(0, len).await {
+                let has_speech = tokio::task::spawn_blocking(move || {
+                    crate::asr::soniox_recovery::has_likely_speech(&pcm)
+                })
+                .await
+                .unwrap_or(true);
+                if !has_speech {
+                    log::info!(
+                        "[dictation-failover] session_id={} slot=asr reason={} skipped=no_speech_energy",
+                        session_id,
+                        reason,
+                    );
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    let total_backups = base_context.asr_failover.len();
+    for (index, backup) in base_context.asr_failover.iter().enumerate() {
+        if session.cancelled.load(Ordering::Acquire) {
+            return Err((
+                cancelled_error("dictation was cancelled during ASR failover"),
+                None,
+            ));
+        }
+        let mut failover_ctx = (**base_context).clone();
+        failover_ctx.asr = backup.clone();
+        let failover_ctx = Arc::new(failover_ctx);
+        log::info!(
+            "[dictation-failover] session_id={} slot=asr attempt={}/{} reason={} channel={} provider={} model={:?}",
+            session_id,
+            index + 1,
+            total_backups,
+            reason,
+            backup.provider_id,
+            backup.provider_type,
+            backup.model,
+        );
+        let prepared = match Arc::clone(transcription_engine)
+            .prepare(session_id, failover_ctx)
+            .await
+        {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                log::warn!(
+                    "[dictation-failover] session_id={} slot=asr attempt={}/{} prepare_failed channel={} provider={} code={:?}",
+                    session_id,
+                    index + 1,
+                    total_backups,
+                    backup.provider_id,
+                    backup.provider_type,
+                    error.code,
+                );
+                continue;
+            }
+        };
+        let soniox_mode = if base_context.recording.archive_processed
+            && crate::asr::soniox_recovery::is_eligible(
+                &backup.provider_type,
+                backup.model.as_deref(),
+                None,
+            ) {
+            SonioxArchiveRecoveryMode::PerEmptySegment
+        } else {
+            SonioxArchiveRecoveryMode::None
+        };
+        match retry_transcription_from_archive(
+            prepared,
+            Arc::clone(session),
+            session_id,
+            Arc::clone(progress),
+            Arc::clone(&retry_archive),
+            retry_bytes,
+            SONIOX_ACOUSTIC_RETRY,
+            soniox_mode,
+        )
+        .await
+        {
+            Ok((mut recovered, label, metadata)) if !recovered.text.trim().is_empty() => {
+                if recovered.duration_ms == 0 {
+                    recovered.duration_ms = captured_duration_ms;
+                }
+                let effective_label = label.or_else(|| {
+                    Some(crate::auxiliary::AsrCallLabel::new(
+                        backup.provider_type.clone(),
+                        backup.model.clone(),
+                    ))
+                });
+                log::info!(
+                    "[dictation-failover] session_id={} slot=asr succeeded attempt={}/{} channel={} provider={} model={:?} chars={}",
+                    session_id,
+                    index + 1,
+                    total_backups,
+                    backup.provider_id,
+                    backup.provider_type,
+                    backup.model,
+                    recovered.text.trim().chars().count(),
+                );
+                return Ok(Some((recovered, effective_label, metadata)));
+            }
+            Ok(_) => {
+                log::warn!(
+                    "[dictation-failover] session_id={} slot=asr attempt={}/{} empty_transcript channel={} provider={}",
+                    session_id,
+                    index + 1,
+                    total_backups,
+                    backup.provider_id,
+                    backup.provider_type,
+                );
+            }
+            Err((error, label))
+                if session.cancelled.load(Ordering::Acquire)
+                    || error.code == BackendErrorCode::Cancelled =>
+            {
+                return Err((error, label));
+            }
+            Err((error, _)) => {
+                log::warn!(
+                    "[dictation-failover] session_id={} slot=asr attempt={}/{} failed channel={} provider={} code={:?}",
+                    session_id,
+                    index + 1,
+                    total_backups,
+                    backup.provider_id,
+                    backup.provider_type,
+                    error.code,
+                );
+            }
+        }
+    }
+    log::info!(
+        "[dictation-failover] session_id={} slot=asr reason={} exhausted attempts={}",
+        session_id,
+        reason,
+        total_backups,
+    );
+    Ok(None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3346,6 +3710,10 @@ impl TranscriptionSession for BufferedTranscriptionSession {
 impl BufferedTranscriptionSession {
     fn received_pcm_bytes(&self) -> u64 {
         self.inner.received_pcm_bytes.load(Ordering::Acquire)
+    }
+
+    fn has_nonzero_pcm(&self) -> bool {
+        self.inner.has_nonzero_pcm.load(Ordering::Acquire)
     }
 
     fn take_cancel_state(
@@ -6885,5 +7253,354 @@ mod tests {
                 3_200
             )
         );
+    }
+
+    #[tokio::test]
+    async fn live_asr_fails_over_in_order_across_backups_on_error_and_empty_speech() {
+        use crate::dictation_context::ProviderInvocation;
+
+        struct SimpleArchive(Vec<u8>);
+        impl RecordingArchive for SimpleArchive {
+            fn is_available(&self) -> bool {
+                true
+            }
+            fn pcm_byte_len(&self) -> BoxFuture<'static, Result<u64, BackendError>> {
+                let len = self.0.len() as u64;
+                Box::pin(async move { Ok(len) })
+            }
+            fn read_pcm(&self) -> BoxFuture<'static, Result<Vec<u8>, BackendError>> {
+                let pcm = self.0.clone();
+                Box::pin(async move { Ok(pcm) })
+            }
+            fn read_pcm_range(
+                &self,
+                offset: u64,
+                len: usize,
+            ) -> BoxFuture<'static, Result<Vec<u8>, BackendError>> {
+                let start = offset as usize;
+                let end = (start + len).min(self.0.len());
+                let slice = self.0[start..end].to_vec();
+                Box::pin(async move { Ok(slice) })
+            }
+            fn discard(&self) -> BoxFuture<'static, Result<(), BackendError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        struct SimpleRecording(Arc<SimpleArchive>);
+        impl ActiveRecording for SimpleRecording {
+            fn archive(&self) -> Option<Arc<dyn RecordingArchive>> {
+                Some(self.0.clone())
+            }
+            fn stop(self: Box<Self>) -> BoxFuture<'static, Result<(), BackendError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        struct SimpleRecorder(Arc<SimpleArchive>);
+        impl AudioRecorder for SimpleRecorder {
+            fn start(
+                &self,
+                _: SessionId,
+                _: Arc<DictationContext>,
+                consumer: Arc<dyn AudioConsumer>,
+                _: Arc<dyn RecordingProgressSink>,
+            ) -> BoxFuture<'static, Result<Box<dyn ActiveRecording>, BackendError>> {
+                consumer.consume_pcm_chunk(&self.0 .0);
+                let archive = Arc::clone(&self.0);
+                Box::pin(async move { Ok(Box::new(SimpleRecording(archive)) as Box<dyn ActiveRecording>) })
+            }
+        }
+
+        // Build speech-like PCM so empty-transcript failover passes the speech-energy guard.
+        let mut speech_pcm = Vec::with_capacity(16_000 * 2);
+        for i in 0..16_000_usize {
+            let sample = if (4_000..12_000).contains(&i) {
+                (10_000.0 * ((i as f64) * 2.0 * std::f64::consts::PI * 440.0 / 16_000.0).sin())
+                    as i16
+            } else {
+                30_i16
+            };
+            speech_pcm.extend_from_slice(&sample.to_le_bytes());
+        }
+
+        // Case 1: Primary fails with non-retryable error -> backup #1 fails -> backup #2 (omni) succeeds.
+        let outputs = Mutex::new(std::collections::HashMap::from([
+            (
+                "soniox".to_string(),
+                std::collections::VecDeque::from([Err(BackendError::new(
+                    BackendErrorCode::Provider,
+                    "primary error",
+                ))]),
+            ),
+            (
+                "groq".to_string(),
+                std::collections::VecDeque::from([Err(BackendError::new(
+                    BackendErrorCode::Provider,
+                    "backup 1 error",
+                ))]),
+            ),
+            (
+                "omni".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: "recovered by multimodal fallback".into(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+        ]));
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let transcriber = Arc::new(RoutedTranscriber {
+            outputs,
+            started: Arc::clone(&started),
+            delays: std::collections::HashMap::new(),
+        });
+        let engine = PipelineDictationEngine::new(
+            Arc::new(SimpleRecorder(Arc::new(SimpleArchive(speech_pcm.clone())))),
+            transcriber,
+            noop_polisher(),
+        );
+        let mut context = (*raw_dictation_context()).clone();
+        context.asr = ProviderInvocation::new("soniox-1", "soniox");
+        context.asr_failover = vec![
+            ProviderInvocation::new("groq-1", "groq"),
+            ProviderInvocation::new("omni-1", "omni"),
+        ];
+        let session_id = SessionId::new();
+        engine
+            .start(session_id, Arc::new(context), Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        let result = engine
+            .finish(session_id, Arc::new(RecordingProgress::default()))
+            .await
+            .expect("ordered failover must succeed on backup #2");
+        assert_eq!(result.raw_text, "recovered by multimodal fallback");
+        assert_eq!(
+            started.lock().unwrap().as_slice(),
+            &["soniox", "groq", "omni"]
+        );
+
+        // Case 2: Primary returns empty on real speech -> backup #1 seamlessly recovers.
+        let outputs2 = Mutex::new(std::collections::HashMap::from([
+            (
+                "soniox".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: String::new(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+            (
+                "groq".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: "recovered after empty".into(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+        ]));
+        let started2 = Arc::new(Mutex::new(Vec::new()));
+        let engine2 = PipelineDictationEngine::new(
+            Arc::new(SimpleRecorder(Arc::new(SimpleArchive(speech_pcm)))),
+            Arc::new(RoutedTranscriber {
+                outputs: outputs2,
+                started: Arc::clone(&started2),
+                delays: std::collections::HashMap::new(),
+            }),
+            noop_polisher(),
+        );
+        let mut ctx2 = (*raw_dictation_context()).clone();
+        ctx2.asr = ProviderInvocation::new("soniox-1", "soniox");
+        ctx2.asr_failover = vec![ProviderInvocation::new("groq-1", "groq")];
+        let sid2 = SessionId::new();
+        engine2
+            .start(sid2, Arc::new(ctx2), Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        let res2 = engine2
+            .finish(sid2, Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        assert_eq!(res2.raw_text, "recovered after empty");
+        assert_eq!(started2.lock().unwrap().as_slice(), &["soniox", "groq"]);
+
+        // Case 3a: Steady quiet room noise empty transcript does NOT trigger backup ASR failover.
+        let mut quiet_noise_pcm = Vec::with_capacity(16_000 * 2);
+        for _ in 0..16_000_usize {
+            quiet_noise_pcm.extend_from_slice(&20_i16.to_le_bytes());
+        }
+        let outputs3 = Mutex::new(std::collections::HashMap::from([
+            (
+                "soniox".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: String::new(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+            (
+                "groq".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: "should never run".into(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+        ]));
+        let started3 = Arc::new(Mutex::new(Vec::new()));
+        let engine3 = PipelineDictationEngine::new(
+            Arc::new(SimpleRecorder(Arc::new(SimpleArchive(quiet_noise_pcm)))),
+            Arc::new(RoutedTranscriber {
+                outputs: outputs3,
+                started: Arc::clone(&started3),
+                delays: std::collections::HashMap::new(),
+            }),
+            noop_polisher(),
+        );
+        let mut ctx3 = (*raw_dictation_context()).clone();
+        ctx3.asr = ProviderInvocation::new("soniox-1", "soniox");
+        ctx3.asr_failover = vec![ProviderInvocation::new("groq-1", "groq")];
+        let sid3 = SessionId::new();
+        engine3
+            .start(sid3, Arc::new(ctx3), Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        let res3 = engine3
+            .finish(sid3, Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        assert!(res3.raw_text.is_empty());
+        assert_eq!(started3.lock().unwrap().as_slice(), &["soniox"]);
+
+        // Case 3b: All-zero microphone silence fails cleanly without triggering backup ASR failover.
+        let silence_pcm = vec![0u8; 16_000 * 2];
+        let outputs4 = Mutex::new(std::collections::HashMap::from([
+            (
+                "soniox".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: String::new(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+            (
+                "groq".to_string(),
+                std::collections::VecDeque::from([Ok(TranscriptOutput {
+                    text: "should never run".into(),
+                    duration_ms: 1_000,
+                })]),
+            ),
+        ]));
+        let started4 = Arc::new(Mutex::new(Vec::new()));
+        let engine4 = PipelineDictationEngine::new(
+            Arc::new(SimpleRecorder(Arc::new(SimpleArchive(silence_pcm)))),
+            Arc::new(RoutedTranscriber {
+                outputs: outputs4,
+                started: Arc::clone(&started4),
+                delays: std::collections::HashMap::new(),
+            }),
+            noop_polisher(),
+        );
+        let mut ctx4 = (*raw_dictation_context()).clone();
+        ctx4.asr = ProviderInvocation::new("soniox-1", "soniox");
+        ctx4.asr_failover = vec![ProviderInvocation::new("groq-1", "groq")];
+        let sid4 = SessionId::new();
+        engine4
+            .start(sid4, Arc::new(ctx4), Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        let err4 = engine4
+            .finish(sid4, Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap_err();
+        assert_eq!(err4.error.code, BackendErrorCode::InvalidArgument);
+        assert_eq!(started4.lock().unwrap().as_slice(), &["soniox"]);
+    }
+
+    #[tokio::test]
+    async fn live_llm_polish_fails_over_in_order_across_backup_channels() {
+        use crate::dictation_context::ProviderInvocation;
+
+        struct RoutedPolisher {
+            calls: Arc<Mutex<Vec<String>>>,
+        }
+
+        impl TextPolisher for RoutedPolisher {
+            fn polish(
+                &self,
+                _session_id: SessionId,
+                context: Arc<DictationContext>,
+                raw_text: String,
+                _partials: Arc<dyn TextStreamSink>,
+            ) -> BoxFuture<'static, Result<crate::ports::PolishOutput, BackendError>> {
+                let id = context.llm.provider_id.clone();
+                self.calls.lock().unwrap().push(id.clone());
+                Box::pin(async move {
+                    if id == "llm-primary" {
+                        Err(BackendError::new(
+                            BackendErrorCode::Provider,
+                            "primary llm down",
+                        ))
+                    } else {
+                        Ok(crate::ports::PolishOutput::text(format!(
+                            "polished({id}): {raw_text}"
+                        )))
+                    }
+                })
+            }
+
+            fn cancel(&self, _session_id: SessionId) -> BoxFuture<'static, Result<(), BackendError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        struct MockRecording;
+        impl ActiveRecording for MockRecording {
+            fn stop(self: Box<Self>) -> BoxFuture<'static, Result<(), BackendError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        struct MockRecorder;
+        impl AudioRecorder for MockRecorder {
+            fn start(
+                &self,
+                _: SessionId,
+                _: Arc<DictationContext>,
+                consumer: Arc<dyn AudioConsumer>,
+                _: Arc<dyn RecordingProgressSink>,
+            ) -> BoxFuture<'static, Result<Box<dyn ActiveRecording>, BackendError>> {
+                consumer.consume_pcm_chunk(&[1u8, 0].repeat(4_000));
+                Box::pin(async { Ok(Box::new(MockRecording) as Box<dyn ActiveRecording>) })
+            }
+        }
+
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let engine = PipelineDictationEngine::new(
+            Arc::new(MockRecorder),
+            Arc::new(RoutedTranscriber {
+                outputs: Mutex::new(std::collections::HashMap::from([(
+                    "volcengine".to_string(),
+                    std::collections::VecDeque::from([Ok(TranscriptOutput {
+                        text: "hello world".into(),
+                        duration_ms: 1_000,
+                    })]),
+                )])),
+                started: Arc::new(Mutex::new(Vec::new())),
+                delays: std::collections::HashMap::new(),
+            }),
+            Arc::new(RoutedPolisher {
+                calls: Arc::clone(&calls),
+            }),
+        );
+        let mut context = DictationContext::default();
+        context.asr.provider_type = "volcengine".into();
+        context.polish.mode = crate::types::PolishMode::Light;
+        context.llm = ProviderInvocation::new("llm-primary", "openai");
+        context.llm_failover = vec![ProviderInvocation::new("llm-backup", "deepseek")];
+        let sid = SessionId::new();
+        engine
+            .start(sid, Arc::new(context), Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        let res = engine
+            .finish(sid, Arc::new(RecordingProgress::default()))
+            .await
+            .unwrap();
+        assert_eq!(res.polished_text, "polished(llm-backup): hello world");
+        assert!(!res.polish_failed);
+        assert_eq!(calls.lock().unwrap().as_slice(), &["llm-primary", "llm-backup"]);
     }
 }

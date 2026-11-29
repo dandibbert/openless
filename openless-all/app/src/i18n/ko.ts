@@ -183,7 +183,8 @@ export const ko: typeof zhCN = {
     replace: '동기화 대상 로컬 데이터를 클라우드 데이터로 교체',
     replaceWarning:
       '동기화 범위의 로컬 데이터를 교체합니다. 로컬 변경을 유지하려면 병합을 선택하세요.',
-    mergeOverwriteDirection: '충돌 시 기기 버전을 선택하면 병합 동기화 때 클라우드 항목을 덮어쓰고, 클라우드 버전을 선택하면 기기 항목을 덮어씁니다.',
+    mergeOverwriteDirection:
+      '충돌 시 기기 버전을 선택하면 병합 동기화 때 클라우드 항목을 덮어쓰고, 클라우드 버전을 선택하면 기기 항목을 덮어씁니다.',
     restoreCheck: '복원 방식과 충돌 선택을 확인했습니다.',
     applyRestore: '복원 확인',
     conflictProgress: '충돌 {{selected}} / {{total}}개 해결',
@@ -806,6 +807,30 @@ export const ko: typeof zhCN = {
       Provider: '인식 요청에 실패했습니다. 채널 또는 네트워크를 확인하세요',
       InvalidId: '녹음 식별자가 올바르지 않습니다',
     },
+    retranscribePanel: {
+      title: '다시 받아쓰기 옵션',
+      quickOpen: '모델 전환 / 오디오 최적화 후 다시 받아쓰기',
+      inspecting: '오디오 분석 중…',
+      peakLabel: '피크 {{value}} dBFS',
+      loudnessLabel: '음량 {{value}} dBFS',
+      burstDetected: '{{seconds}}초에서 시작 파열음 감지',
+      lowSpeechHint: '음성 에너지가 낮습니다',
+      modelLabel: '모델 / 채널',
+      currentDefault: '현재 기본 ASR',
+      omniOption: '멀티모달 (Omni)',
+      optimizationLabel: '오디오 최적화',
+      recommended: '추천',
+      run: '다시 받아쓰기 시작',
+      hint: '이번 실행에만 적용되며 기본 ASR 설정이나 원본 WAV 파일은 변경되지 않습니다.',
+      opt: {
+        auto: '자동 복구 (원본 시도 후 빈 결과 시 자동 최적화)',
+        original: '원본 오디오 (처리 없음)',
+        first_burst_attenuate: '시작 파열음 감쇠 (-28 dB)',
+        gain_and_limit: '작은 음성 증폭 + 리미터 (+13 dB)',
+        normalize: '음량 정규화 + 리미터',
+        dsp_enhance: '내장 노이즈 제거 + 음성 향상',
+      },
+    },
     showRaw: '원문 보기',
     hideRaw: '원문 숨기기',
     rawLabel: '원문',
@@ -1192,7 +1217,8 @@ export const ko: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: 'Ask에 데스크톱 앱 이름 공유',
-      description: 'Ask를 열 때 활성 앱과 열려 있는 앱의 이름을 기록하고, 질문을 보낼 때 모델에 전달합니다. 창의 내용은 읽지 않습니다.',
+      description:
+        'Ask를 열 때 활성 앱과 열려 있는 앱의 이름을 기록하고, 질문을 보낼 때 모델에 전달합니다. 창의 내용은 읽지 않습니다.',
       saveFailed: 'Ask의 데스크톱 정보 공유 설정을 업데이트하지 못했습니다.',
     },
     title: '무엇이든 질문',
@@ -1260,8 +1286,7 @@ export const ko: typeof zhCN = {
       voiceEnhancementTitle: '음성 향상과 재생 억제',
       cursorContextTitle: '인식',
       startupDiagnosticsTitle: '시작 진단',
-      cursorContextHint:
-        '기본으로 켜져 있습니다.',
+      cursorContextHint: '기본으로 켜져 있습니다.',
     },
     advancedGroups: {
       recording: '녹음',
@@ -1332,8 +1357,7 @@ export const ko: typeof zhCN = {
 
       title: '표현 습관',
       enabled: '표현 습관 학습',
-      description:
-        '줄바꿈과 문장부호 선호를 학습해 이후 문장 다듬기에 사용합니다.',
+      description: '줄바꿈과 문장부호 선호를 학습해 이후 문장 다듬기에 사용합니다.',
       status: '안정된 선호 {{count}}개',
       clear: '표현 습관 지우기',
       error: '표현 습관을 읽거나 저장하지 못했습니다.',
@@ -1357,15 +1381,13 @@ export const ko: typeof zhCN = {
       characters: '{{count}}자',
       reset: '매개변수 초기화',
       saveError: '저장하지 못했습니다. 다시 시도하세요.',
-      description:
-        '받아쓰기 후 수동으로 고친 단어를 학습하고 확인한 단어를 사전에 추가합니다.',
+      description: '받아쓰기 후 수동으로 고친 단어를 학습하고 확인한 단어를 사전에 추가합니다.',
     },
     dataStorage: {
       title: '데이터 저장',
       desc: '이 기기에 보관되는 대화 기록과 컨텍스트.',
       cursorContextLabel: '커서 문맥 (실험적)',
-      cursorContextDesc:
-        '문장을 다듬을 때 커서 주변의 텍스트를 모델에 참고 자료로 보냅니다.',
+      cursorContextDesc: '문장을 다듬을 때 커서 주변의 텍스트를 모델에 참고 자료로 보냅니다.',
     },
     localMigration: {
       title: '로컬 구성 마이그레이션',
@@ -1464,12 +1486,10 @@ export const ko: typeof zhCN = {
         systemNoise: 'System noise suppression',
         systemAgc: 'System automatic gain',
         unavailable: 'Unavailable on this device',
-        androidEffectsHint:
-          '기기의 에코 제거, 소음 억제와 자동 게인을 사용합니다.',
+        androidEffectsHint: '기기의 에코 제거, 소음 억제와 자동 게인을 사용합니다.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint:
-          '처리 전후의 녹음 스펙트럼을 비교합니다.',
+        spectrumHint: '처리 전후의 녹음 스펙트럼을 비교합니다.',
         spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: '녹음 대기 중',
         presets: 'Equalizer presets',
@@ -1484,8 +1504,7 @@ export const ko: typeof zhCN = {
         aecOff: '끄기',
         aecLight: '경량(저 CPU)',
         aecModel: '모델(강화)',
-        aecModelHint:
-          '에코 억제를 강화하며 CPU 사용량이 늘어납니다.',
+        aecModelHint: '에코 억제를 강화하며 CPU 사용량이 늘어납니다.',
         aecHint: '마이크에 들어오는 스피커 재생음을 억제합니다.',
         buffer: '출력 버퍼',
         noise: 'Noise reduction',
@@ -1495,20 +1514,17 @@ export const ko: typeof zhCN = {
         agc: 'Automatic gain',
         vad: 'Speech gate',
         title: 'Speech enhancement settings',
-        description:
-          '소음 제거, 에코 억제, 음량과 이퀄라이저를 조절합니다.',
+        description: '소음 제거, 에코 억제, 음량과 이퀄라이저를 조절합니다.',
         off: 'Off',
         spectral: 'Spectral subtraction',
         strength: 'Noise reduction strength',
         target: 'Target level',
         attack: 'Attack speed',
         decay: 'Release speed',
-        vadHint:
-          '작은 소리 구간의 음량을 낮춥니다.',
+        vadHint: '작은 소리 구간의 음량을 낮춥니다.',
         threshold: 'Speech gate threshold',
         tone: 'Tone and room adjustments',
-        combHint:
-          '공명과 음색을 조절합니다.',
+        combHint: '공명과 음색을 조절합니다.',
         preamp: 'Equalizer preamp',
         order: 'Processing order',
         up: 'Move up',
@@ -1519,8 +1535,7 @@ export const ko: typeof zhCN = {
       echoCancellationDesc:
         '기기의 재생음을 참고해 녹음의 에코를 줄입니다. 다음 녹음부터 적용됩니다.',
       audioEnhancementLabel: '음성 향상',
-      audioEnhancementDesc:
-        '배경 소음을 줄이고 음량을 자동 조절합니다. 다음 녹음부터 적용됩니다.',
+      audioEnhancementDesc: '배경 소음을 줄이고 음량을 자동 조절합니다. 다음 녹음부터 적용됩니다.',
       muteDuringRecordingLabel: '녹음 중 음소거',
       muteDuringRecordingDesc:
         '녹음 중 시스템 출력을 일시적으로 음소거하여 스피커 에코를 방지합니다.',
@@ -1662,6 +1677,7 @@ export const ko: typeof zhCN = {
       llmTitle: '텍스트 처리 채널',
       asrTitle: '음성 인식 채널',
       current: '현재 사용 중',
+      failoverRank: '백업 {{rank}}',
       enabled: '사용',
       disabled: '사용 안 함',
       enabledFor: '{{name}} 사용',
@@ -1727,6 +1743,9 @@ export const ko: typeof zhCN = {
       localModelEmpty: '아직 다운로드된 로컬 모델이 없습니다',
       appleSpeechLocalNote:
         'Apple 음성 인식은 시스템 내장 엔진을 사용하므로 모델 선택이 필요 없습니다.',
+      omniAsrBridgeShort: '멀티모달 탭 모델 사용',
+      omniAsrBridgeNote:
+        '멀티모달 탭에 설정된 모델을 그대로 음성 인식에 재사용합니다. 기본 ASR 아래에 두면 자동으로 장애 조치됩니다.',
       localEngineNote:
         '다운로드된 로컬 모델은 위의 드롭다운에서 바로 선택할 수 있습니다. 더 많은 모델은 「로컬 모델」에서 다운로드하고 관리합니다.',
       localTag: '로컬',
@@ -1795,6 +1814,7 @@ export const ko: typeof zhCN = {
         asrXiaomiMimo: 'Xiaomi MiMo ASR',
         asrIflytek: 'iFlytek 실시간 음성 인식',
         asrGemini: 'Google Gemini Transcribe',
+        asrOmni: '멀티모달 (Omni 폴백)',
         asrTencentCloud: 'Tencent Cloud Hunyuan 실시간 ASR',
         asrElevenLabs: 'ElevenLabs Scribe',
         asrSherpaOnnxLocal: '로컬 sherpa-onnx(실험적)',

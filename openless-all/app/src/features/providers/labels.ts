@@ -53,6 +53,7 @@ export const ASR_LABELS = [
   { id: 'iflytek', nameKey: 'asrIflytek' },
   { id: 'tencent-cloud', nameKey: 'asrTencentCloud' },
   { id: 'gemini', nameKey: 'asrGemini' },
+  { id: 'omni', nameKey: 'asrOmni' },
   { id: 'foundry-local-whisper', nameKey: 'asrFoundryLocalWhisper' },
   { id: 'local-whisper', nameKey: 'asrLocalWhisper' },
   { id: 'sherpa-onnx-local', nameKey: 'asrSherpaOnnxLocal' },
