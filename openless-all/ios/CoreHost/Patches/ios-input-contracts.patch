@@ -627,8 +627,8 @@ diff --git a/crates/openless-core/src/api.rs b/crates/openless-core/src/api.rs
 diff --git a/crates/openless-core/src/auxiliary.rs b/crates/openless-core/src/auxiliary.rs
 --- a/crates/openless-core/src/auxiliary.rs
 +++ b/crates/openless-core/src/auxiliary.rs
-@@ -64,7 +64,106 @@
-     }
+@@ -70,7 +70,106 @@
+     pub audio_optimization: crate::asr::soniox_recovery::RetranscribeAudioOptimization,
  }
  
 +/// A one-shot compose operation prepared before recording starts. The instruction
@@ -1115,10 +1115,10 @@ diff --git a/crates/openless-core/src/dictation_engine.rs b/crates/openless-core
              let uses_polisher = !strategy_skips
                  && context.uses_llm_polisher()
                  && !transcript.text.trim().is_empty()
-@@ -1288,6 +1295,16 @@
-                         )
-                         .await
-                 };
+@@ -1559,6 +1566,16 @@
+                         }
+                     }
+                 }
 +                let output = output.and_then(|value| {
 +                    if require_translation && value.text.trim().is_empty() {
 +                        Err(BackendError::new(
