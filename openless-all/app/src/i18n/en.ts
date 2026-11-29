@@ -187,7 +187,8 @@ export const en: typeof zhCN = {
     replace: 'Replace synced local data with cloud data',
     replaceWarning:
       'This replaces local data within the sync scope. Choose merge if you need to keep local changes.',
-    mergeOverwriteDirection: 'For a conflict, choosing local replaces the cloud entry when the merge syncs. Choosing cloud replaces the local entry.',
+    mergeOverwriteDirection:
+      'For a conflict, choosing local replaces the cloud entry when the merge syncs. Choosing cloud replaces the local entry.',
     restoreCheck: 'I have reviewed the restore mode and conflict choices.',
     applyRestore: 'Confirm restore',
     conflictProgress: '{{selected}} of {{total}} conflicts resolved',
@@ -826,6 +827,30 @@ export const en: typeof zhCN = {
       Provider: 'The recognition request failed; check the channel or network and retry',
       InvalidId: 'This recording has an invalid identifier',
     },
+    retranscribePanel: {
+      title: 'Retranscribe options',
+      quickOpen: 'Switch model / optimize audio to retranscribe',
+      inspecting: 'Inspecting audio…',
+      peakLabel: 'Peak {{value}} dBFS',
+      loudnessLabel: 'Loudness {{value}} dBFS',
+      burstDetected: 'Opening burst at {{seconds}}s',
+      lowSpeechHint: 'Low speech energy detected',
+      modelLabel: 'Model / channel',
+      currentDefault: 'Current primary ASR',
+      omniOption: 'Multimodal (Omni)',
+      optimizationLabel: 'Audio optimization',
+      recommended: 'Recommended',
+      run: 'Start retranscription',
+      hint: 'Applies only to this retranscription without changing your default ASR or original WAV.',
+      opt: {
+        auto: 'Auto recovery (try original, recover if empty)',
+        original: 'Original audio (no processing)',
+        first_burst_attenuate: 'Attenuate opening burst (-28 dB)',
+        gain_and_limit: 'Boost quiet speech (+13 dB + limiter)',
+        normalize: 'Normalize loudness + limiter',
+        dsp_enhance: 'Built-in denoise & voice enhance',
+      },
+    },
     showRaw: 'Show raw transcript',
     hideRaw: 'Hide raw transcript',
     rawLabel: 'Raw',
@@ -1214,7 +1239,8 @@ export const en: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: 'Share desktop app names with Ask',
-      description: 'When you open Ask, include the focused app and the names of open apps in the answer request. Window contents are not included.',
+      description:
+        'When you open Ask, include the focused app and the names of open apps in the answer request. Window contents are not included.',
       saveFailed: 'Could not update Ask’s desktop context permission.',
     },
     title: 'Ask anything',
@@ -1338,8 +1364,7 @@ export const en: typeof zhCN = {
       voiceEnhancementTitle: 'Voice enhancement and playback suppression',
       cursorContextTitle: 'Awareness',
       startupDiagnosticsTitle: 'Startup diagnostics',
-      cursorContextHint:
-        'Enabled by default.',
+      cursorContextHint: 'Enabled by default.',
     },
     advancedGroups: {
       recording: 'Recording',
@@ -1356,8 +1381,7 @@ export const en: typeof zhCN = {
 
       title: 'Expression habits',
       enabled: 'Learn expression habits',
-      description:
-        'Learn line-break and punctuation preferences for future polishing.',
+      description: 'Learn line-break and punctuation preferences for future polishing.',
       status: '{{count}} stable preferences',
       clear: 'Clear expression habits',
       error: 'Could not read or save expression habits. Try again.',
@@ -1390,8 +1414,7 @@ export const en: typeof zhCN = {
       title: 'Data storage',
       desc: 'Conversation history and context kept on this device.',
       cursorContextLabel: 'Cursor context (experimental)',
-      cursorContextDesc:
-        'Send text near the cursor to the model as a reference when polishing.',
+      cursorContextDesc: 'Send text near the cursor to the model as a reference when polishing.',
     },
     localMigration: {
       title: 'Local configuration migration',
@@ -1488,12 +1511,10 @@ export const en: typeof zhCN = {
         systemNoise: 'System noise suppression',
         systemAgc: 'System automatic gain',
         unavailable: 'Unavailable on this device',
-        androidEffectsHint:
-          'Use device echo cancellation, noise reduction and automatic gain.',
+        androidEffectsHint: 'Use device echo cancellation, noise reduction and automatic gain.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint:
-          'Compare the recording spectrum before and after processing.',
+        spectrumHint: 'Compare the recording spectrum before and after processing.',
         spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: 'Waiting for recording',
         presets: 'Equalizer presets',
@@ -1508,10 +1529,8 @@ export const en: typeof zhCN = {
         aecOff: 'Off',
         aecLight: 'Light (low CPU)',
         aecModel: 'Model (stronger)',
-        aecModelHint:
-          'Stronger echo cancellation with higher CPU use.',
-        aecHint:
-          'Reduce speaker playback picked up by the microphone.',
+        aecModelHint: 'Stronger echo cancellation with higher CPU use.',
+        aecHint: 'Reduce speaker playback picked up by the microphone.',
         buffer: 'Output buffer',
         noise: 'Noise reduction',
         dereverb: 'Comb filter',
@@ -1520,20 +1539,17 @@ export const en: typeof zhCN = {
         agc: 'Automatic gain',
         vad: 'Speech gate',
         title: 'Speech enhancement settings',
-        description:
-          'Adjust noise reduction, echo cancellation, volume and equalization.',
+        description: 'Adjust noise reduction, echo cancellation, volume and equalization.',
         off: 'Off',
         spectral: 'Spectral subtraction',
         strength: 'Noise reduction strength',
         target: 'Target level',
         attack: 'Attack speed',
         decay: 'Release speed',
-        vadHint:
-          'Lower the volume of quiet passages.',
+        vadHint: 'Lower the volume of quiet passages.',
         threshold: 'Speech gate threshold',
         tone: 'Tone and room adjustments',
-        combHint:
-          'Adjust resonance and vocal tone.',
+        combHint: 'Adjust resonance and vocal tone.',
         preamp: 'Equalizer preamp',
         order: 'Processing order',
         up: 'Move up',
@@ -1687,7 +1703,8 @@ export const en: typeof zhCN = {
       done: 'Done',
       llmTitle: 'Text processing channels',
       asrTitle: 'Speech recognition channels',
-      current: 'Currently used',
+      current: 'Primary',
+      failoverRank: 'Backup {{rank}}',
       enabled: 'Enabled',
       disabled: 'Disabled',
       enabledFor: 'Enable {{name}}',
@@ -1701,7 +1718,7 @@ export const en: typeof zhCN = {
       failed: 'Check failed · {{reason}}',
       failedPlain: 'Check failed',
       failureKeepsEnabled:
-        'A failed check does not turn this service off. Requests still use the first enabled service and do not switch to the next one.',
+        'A failed check does not turn this service off. Live requests automatically fail over down the list of enabled channels in order.',
       reverify: 'Check again',
       elapsed: 'Took {{ms}} ms',
       staleResult: 'Result is over 24 hours old',
@@ -1728,7 +1745,7 @@ export const en: typeof zhCN = {
       errGeneric: 'failed',
       dragHint: 'Drag to change priority',
       orderHint:
-        'Requests use the first enabled channel. Drag to reorder; disabled channels move to the bottom.',
+        'Seamless ordered failover: the first enabled channel is primary, and failures automatically fail over down the remaining enabled channels. Disabled channels are skipped.',
       empty: 'No channels yet. Choose "Add channel" to connect your first service.',
       add: 'Add channel',
       edit: 'Edit',
@@ -1753,6 +1770,9 @@ export const en: typeof zhCN = {
       localModelEmpty: 'No local model downloaded yet',
       appleSpeechLocalNote:
         'Apple Speech uses the system built-in engine — no model selection needed.',
+      omniAsrBridgeShort: 'Uses Multimodal tab model',
+      omniAsrBridgeNote:
+        'Reuses the multimodal model configured in the Multimodal tab for speech transcription. Drag it below your primary ASR channel to use as a seamless fallback.',
       localEngineNote:
         'Downloaded local models are selectable directly in the dropdown above; download and manage more under Local models.',
       localTag: 'Local',
@@ -1822,6 +1842,7 @@ export const en: typeof zhCN = {
         asrIflytek: 'iFlytek Realtime ASR',
         asrTencentCloud: 'Tencent Cloud Hunyuan Realtime ASR',
         asrGemini: 'Google Gemini Transcribe',
+        asrOmni: 'Multimodal (Omni fallback)',
         asrElevenLabs: 'ElevenLabs Scribe',
         asrSherpaOnnxLocal: 'Local sherpa-onnx (Experimental)',
         asrFoundryLocalWhisper: 'Local Whisper (Foundry Local)',
@@ -2512,8 +2533,7 @@ export const en: typeof zhCN = {
       multimodal: 'Manage the experimental multimodal recognition switch.',
       debug: 'Keep debug recordings, inspect cursor context, and export logs.',
       voiceEnhancement: 'Advanced audio processing, noise reduction and playback echo suppression.',
-      cursorContext:
-        'Manage cursor context, correction learning and expression habits.',
+      cursorContext: 'Manage cursor context, correction learning and expression habits.',
       startupDiagnostics: 'Inspect startup timings, backend handshakes, and delayed probes.',
     },
     descriptions: {

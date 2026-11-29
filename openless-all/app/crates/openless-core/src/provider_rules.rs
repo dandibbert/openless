@@ -13,6 +13,7 @@ use crate::errors::{BackendError, BackendErrorCode};
 
 pub const OPENAI_COMPATIBLE_ASR_PROVIDER_ID: &str = "openai-compatible";
 pub const ZENMUX_ASR_PROVIDER_ID: &str = "zenmux";
+pub const OMNI_ASR_PROVIDER_ID: &str = "omni";
 
 const BAILIAN_PROVIDER_ID: &str = "bailian";
 const ASSEMBLYAI_PROVIDER_ID: &str = "assemblyai";
@@ -49,6 +50,7 @@ const ASR_PROVIDER_TYPES: &[(&str, &str)] = &[
     (XFYUN_PROVIDER_ID, "asrIflytek"),
     (TENCENT_CLOUD_PROVIDER_ID, "asrTencentCloud"),
     (GEMINI_PROVIDER_ID, "asrGemini"),
+    (OMNI_ASR_PROVIDER_ID, "asrOmni"),
     ("foundry-local-whisper", "asrFoundryLocalWhisper"),
     ("local-whisper", "asrLocalWhisper"),
     ("sherpa-onnx-local", "asrSherpaOnnxLocal"),
@@ -245,6 +247,13 @@ fn provider_descriptor_with_label(
             AuthRequirement::None,
             ValidationProbe::AsrNativeSilence,
         ),
+        // Multimodal Omni bridge delegates to the user's configured Omni provider.
+        ProviderKind::Asr if id == OMNI_ASR_PROVIDER_ID => (
+            None,
+            None,
+            AuthRequirement::None,
+            ValidationProbe::OmniText,
+        ),
         ProviderKind::Asr if is_local_asr_provider(&id) => (
             None,
             crate::experimental_asr::ExperimentalAsrModel::from_provider(&id).map(|m| m.model_id()),
@@ -414,6 +423,7 @@ pub enum ActiveAsrProviderKind {
     Xfyun,
     TencentCloud,
     Gemini,
+    Omni,
 }
 
 /// Non-secret facts read by a platform credential adapter. Core evaluates
@@ -805,6 +815,7 @@ pub fn active_asr_provider_kind(id: &str) -> ActiveAsrProviderKind {
         XFYUN_PROVIDER_ID => ActiveAsrProviderKind::Xfyun,
         TENCENT_CLOUD_PROVIDER_ID => ActiveAsrProviderKind::TencentCloud,
         GEMINI_PROVIDER_ID => ActiveAsrProviderKind::Gemini,
+        OMNI_ASR_PROVIDER_ID => ActiveAsrProviderKind::Omni,
         value if is_whisper_compatible_provider(value) => ActiveAsrProviderKind::WhisperCompatible,
         _ => ActiveAsrProviderKind::Volcengine,
     }

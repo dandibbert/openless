@@ -253,8 +253,13 @@ pub use audio::{
     encode_dictation_wav, pcm_f32_to_i16_le, AudioProcessingConfig, AudioProcessor, FarEndQueue,
     NormalizedPcmChunk, PcmNormalizer, ReferenceAudioBuffer, DICTATION_SAMPLE_RATE,
 };
+pub use asr::soniox_recovery::{
+    apply_audio_optimization, has_likely_speech, inspect_audio_pcm, AudioInspection,
+    RetranscribeAudioOptimization,
+};
 pub use auxiliary::{
-    AsrCallLabel, AuxiliaryApi, RepolishRequest, RetranscriptionFailure, RetranscriptionResult,
+    AsrCallLabel, AuxiliaryApi, RepolishRequest, RetranscribeArchiveOptions,
+    RetranscriptionFailure, RetranscriptionResult,
 };
 pub use cli::{
     decode_launch_intent, encode_launch_intent, parse_cli_intent, CliIntent, LaunchIntent,

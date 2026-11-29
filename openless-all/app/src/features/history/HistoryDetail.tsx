@@ -16,6 +16,7 @@ import { Pill } from '../../ui/controls/Pill';
 import { AudioRecordingPlayer } from './AudioRecordingPlayer';
 import { HistoryActionMenu } from './HistoryActionMenu';
 import { RepolishPanel, HistoryResultCard } from './RepolishPanel';
+import { RetranscribePanel } from './RetranscribePanel';
 import { formatDuration, formatStepDuration, TRUNCATED_PILL_STYLE } from './presentation';
 import { hasSelectionOriginal } from './selectionOriginals';
 import { useHistoryEntryActions } from './useHistoryEntryActions';
@@ -55,6 +56,7 @@ export function HistoryDetail({
   );
   const contentScroll = useRef<HTMLDivElement>(null);
   const [repolishOpen, setRepolishOpen] = useState(false);
+  const [retranscribeOpen, setRetranscribeOpen] = useState(false);
   const [playbackRequest, setPlaybackRequest] = useState(0);
   const [audioLoading, setAudioLoading] = useState(false);
   const {
@@ -68,7 +70,6 @@ export function HistoryDetail({
     onCopy,
     onExportAudio,
     onShareAudio,
-    onRetranscribe,
     onDelete,
     onChooseExportDirectory,
     onResetExportDirectory,
@@ -137,7 +138,7 @@ export function HistoryDetail({
           onPlay={() => setPlaybackRequest((request) => request + 1)}
           onExport={() => void onExportAudio()}
           onShare={() => void onShareAudio()}
-          onRetranscribe={() => void onRetranscribe()}
+          onRetranscribe={() => setRetranscribeOpen(true)}
           onDelete={onDelete}
           onRepolish={() => setRepolishOpen(true)}
           onChooseSaveDirectory={() => void onChooseExportDirectory()}
@@ -163,6 +164,26 @@ export function HistoryDetail({
             onLoadingChange={setAudioLoading}
             key={`audio-${item.id}`}
           />
+          {canRetranscribeHistoryEntry(item) &&
+            !retranscribeOpen &&
+            (!item.rawTranscript.trim() ||
+              ['transcribeFailed', 'emptyTranscript', 'recording'].includes(
+                item.errorCode ?? '',
+              )) && (
+              <div style={{ marginTop: 8 }}>
+                <Btn
+                  size="sm"
+                  variant="ghost"
+                  icon="refresh"
+                  onClick={() => setRetranscribeOpen(true)}
+                >
+                  {t(
+                    'history.retranscribePanel.quickOpen',
+                    'Switch model / optimize audio to retranscribe',
+                  )}
+                </Btn>
+              </div>
+            )}
         </div>
       )}
       {retranscriptionResult?.sessionId === item.id && (
@@ -258,6 +279,17 @@ export function HistoryDetail({
           the previous entry's result does not linger under the new one; the prefix
           distinguishes it from the player's key above (duplicate same-level keys would
           leave stale nodes). */}
+      {retranscribeOpen && canRetranscribeHistoryEntry(item) && !audioMissing && (
+        <div className="ol-history-repolish-wrap ol-thinscroll">
+          <RetranscribePanel
+            session={item}
+            locale={locale}
+            onClose={() => setRetranscribeOpen(false)}
+            onAudioMissing={handleAudioMissing}
+            key={`retranscribe-${item.id}`}
+          />
+        </div>
+      )}
       {repolishOpen &&
         (item.rawTranscript.trim() || quickNotesOnly) &&
         item.errorCode !== 'qaSession' && (

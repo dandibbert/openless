@@ -360,203 +360,227 @@ export function ChannelList({
           paddingTop: channels.length ? 12 : 0,
         }}
       >
-        {channels.map((channel) => {
-          const retired = isRetired(channel);
-          const isActive = !retired && channel.id === activeId;
-          const providerLabel = presetLabel(kind, channel.providerType, t, descriptors);
-          const label = channel.name.trim() || providerLabel;
-          const model = isExperimentalAsrProvider(channel.providerType)
-            ? channel.providerType === 'experimental-textstream'
-              ? 'TextStream'
-              : channel.providerType === 'experimental-sensevoice'
-                ? 'SenseVoice Small'
-                : 'Embedding Gemma'
-            : (models[channel.id] ?? '');
-          const descriptor = descriptors.find((item) => item.providerType === channel.providerType);
-          const localEngine = descriptor?.authRequirement === 'none';
-          const testMode = retired
-            ? 'unavailable'
-            : channelTestMode(kind, channel.providerType, descriptor?.validationProbe);
-          const content = (
-            <div
-              key={channel.id}
-              data-retired-local-asr={retired || undefined}
-              data-channel-id={channel.id}
-              data-channel-provider={channel.providerType}
-              data-channel-active={isActive}
-              ref={(element) => {
-                if (element) reorder.rows.current.set(channel.id, element);
-                else reorder.rows.current.delete(channel.id);
-              }}
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: '14px 20px',
-                padding: '14px 12px',
-                borderRadius: 'var(--ol-r-lg)',
-                border: '0.5px solid',
-                borderColor: isActive ? 'var(--ol-line)' : 'transparent',
-                background: isActive ? 'var(--ol-surface-2)' : 'transparent',
-                position: 'relative',
-                opacity: retired ? 0.5 : 1,
-                transition:
-                  'background 0.16s var(--ol-motion-quick), border-color 0.16s var(--ol-motion-quick)',
-              }}
-            >
+        {(() => {
+          let enabledRank = 0;
+          return channels.map((channel) => {
+            const retired = isRetired(channel);
+            const isActive = !retired && channel.id === activeId;
+            const backupIndex = !retired && channel.enabled ? enabledRank++ : -1;
+            const providerLabel = presetLabel(kind, channel.providerType, t, descriptors);
+            const label = channel.name.trim() || providerLabel;
+            const model = isExperimentalAsrProvider(channel.providerType)
+              ? channel.providerType === 'experimental-textstream'
+                ? 'TextStream'
+                : channel.providerType === 'experimental-sensevoice'
+                  ? 'SenseVoice Small'
+                  : 'Embedding Gemma'
+              : (models[channel.id] ?? '');
+            const descriptor = descriptors.find(
+              (item) => item.providerType === channel.providerType,
+            );
+            const localEngine =
+              descriptor?.authRequirement === 'none' &&
+              channel.providerType !== 'apple-speech' &&
+              channel.providerType !== 'omni';
+            const testMode = retired
+              ? 'unavailable'
+              : channelTestMode(kind, channel.providerType, descriptor?.validationProbe);
+            const content = (
               <div
+                key={channel.id}
+                data-retired-local-asr={retired || undefined}
+                data-channel-id={channel.id}
+                data-channel-provider={channel.providerType}
+                data-channel-active={isActive}
+                ref={(element) => {
+                  if (element) reorder.rows.current.set(channel.id, element);
+                  else reorder.rows.current.delete(channel.id);
+                }}
                 style={{
                   display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  minWidth: 0,
-                  flex: preferenceStack ? '1 1 100%' : '1 1 260px',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '14px 20px',
+                  padding: '14px 12px',
+                  borderRadius: 'var(--ol-r-lg)',
+                  border: '0.5px solid',
+                  borderColor: isActive ? 'var(--ol-line)' : 'transparent',
+                  background: isActive ? 'var(--ol-surface-2)' : 'transparent',
+                  position: 'relative',
+                  opacity: retired ? 0.5 : 1,
+                  transition:
+                    'background 0.16s var(--ol-motion-quick), border-color 0.16s var(--ol-motion-quick)',
                 }}
               >
-                <button
-                  type="button"
-                  className="ol-drag-handle"
-                  disabled={retired}
-                  onPointerDown={(event) => {
-                    if (!retired) reorder.onPointerDown(event, channel.id);
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    minWidth: 0,
+                    flex: preferenceStack ? '1 1 100%' : '1 1 260px',
                   }}
-                  onKeyDown={(event) => {
-                    if (!retired) reorder.onKeyDown(event, channel.id);
-                  }}
-                  onClick={(event) => event.stopPropagation()}
-                  title={t('uiRefinement.reorderHint')}
-                  aria-label={`${label} · ${t('settings.channels.dragHint')}`}
                 >
-                  ⠿
-                </button>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <span
+                  <button
+                    type="button"
+                    className="ol-drag-handle"
+                    disabled={retired}
+                    onPointerDown={(event) => {
+                      if (!retired) reorder.onPointerDown(event, channel.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (!retired) reorder.onKeyDown(event, channel.id);
+                    }}
+                    onClick={(event) => event.stopPropagation()}
+                    title={t('uiRefinement.reorderHint')}
+                    aria-label={`${label} · ${t('settings.channels.dragHint')}`}
+                  >
+                    ⠿
+                  </button>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 'var(--ol-font-weight-semibold)',
+                          color: 'var(--ol-ink)',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {label}
+                      </span>
+                      {isActive && (
+                        <Pill tone="blue" size="sm">
+                          {t('settings.channels.current')}
+                        </Pill>
+                      )}
+                      {!isActive && backupIndex > 0 && (
+                        <Pill tone="outline" size="sm">
+                          {t('settings.channels.failoverRank', {
+                            rank: backupIndex,
+                            defaultValue: 'Backup {{rank}}',
+                          })}
+                        </Pill>
+                      )}
+                      {(retired || !channel.enabled) && (
+                        <Pill tone="outline" size="sm">
+                          {t('settings.channels.disabled')}
+                        </Pill>
+                      )}
+                    </div>
+                    <div
                       style={{
-                        fontSize: 14,
-                        fontWeight: 'var(--ol-font-weight-semibold)',
-                        color: 'var(--ol-ink)',
+                        fontSize: 12,
+                        color: 'var(--ol-ink-3)',
+                        marginTop: 6,
+                        lineHeight: 1.6,
                         overflowWrap: 'anywhere',
                       }}
                     >
-                      {label}
-                    </span>
-                    {isActive && (
-                      <Pill tone="blue" size="sm">
-                        {t('settings.channels.current')}
-                      </Pill>
-                    )}
-                    {(retired || !channel.enabled) && (
-                      <Pill tone="outline" size="sm">
-                        {t('settings.channels.disabled')}
-                      </Pill>
-                    )}
+                      {channel.name.trim() && <span>{providerLabel} · </span>}
+                      <span style={{ fontFamily: model ? 'var(--ol-font-mono)' : undefined }}>
+                        {channel.providerType === 'apple-speech'
+                          ? t('settings.providers.appleSpeechLocalNote')
+                          : channel.providerType === 'omni'
+                            ? t(
+                                'settings.providers.omniAsrBridgeShort',
+                                'Uses Multimodal tab model',
+                              )
+                            : model ||
+                              t(
+                                localEngine
+                                  ? 'settings.channels.localModelManaged'
+                                  : 'settings.channels.modelNotSet',
+                              )}
+                      </span>
+                    </div>
+                    {retired && <p role="note">{t('experimentalAsr.retiredHint')}</p>}
+                    <ChannelTestResult
+                      channel={channel}
+                      testing={Boolean(testingIds[channel.id])}
+                      unavailable={testMode === 'unavailable'}
+                      t={t}
+                    />
                   </div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: 'var(--ol-ink-3)',
-                      marginTop: 6,
-                      lineHeight: 1.6,
-                      overflowWrap: 'anywhere',
+                </div>
+                <div
+                  className={conservative ? 'ol-conservative-stack' : undefined}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    marginLeft: preferenceStack ? 0 : 30,
+                    width: preferenceStack ? '100%' : undefined,
+                  }}
+                >
+                  {testMode !== 'unavailable' && (
+                    <Btn
+                      size="sm"
+                      disabled={Boolean(testingIds[channel.id])}
+                      onClick={() => void runTest(channel)}
+                    >
+                      {t(
+                        testingIds[channel.id]
+                          ? 'settings.channels.verifying'
+                          : channel.lastTest && !channel.lastTest.ok
+                            ? 'settings.channels.reverify'
+                            : 'settings.channels.verify',
+                      )}
+                    </Btn>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!retired && channel.enabled}
+                    disabled={retired}
+                    aria-label={t('settings.channels.enabledFor', { name: label })}
+                    onClick={(event) => {
+                      void onToggle(channel, event.currentTarget);
                     }}
+                    style={{ ...ghostBtn, display: 'inline-flex', alignItems: 'center', gap: 7 }}
                   >
-                    {channel.name.trim() && <span>{providerLabel} · </span>}
-                    <span style={{ fontFamily: model ? 'var(--ol-font-mono)' : undefined }}>
-                      {channel.providerType === 'apple-speech'
-                        ? t('settings.providers.appleSpeechLocalNote')
-                        : model ||
-                          t(
-                            localEngine
-                              ? 'settings.channels.localModelManaged'
-                              : 'settings.channels.modelNotSet',
-                          )}
+                    {/* Same track, knob and timing as the settings Toggle, in its small size. */}
+                    <span
+                      aria-hidden="true"
+                      className="ol-switch"
+                      data-size="sm"
+                      data-checked={channel.enabled && !retired ? '' : undefined}
+                    >
+                      <span className="ol-switch-thumb" />
                     </span>
-                  </div>
-                  {retired && <p role="note">{t('experimentalAsr.retiredHint')}</p>}
-                  <ChannelTestResult
-                    channel={channel}
-                    testing={Boolean(testingIds[channel.id])}
-                    unavailable={testMode === 'unavailable'}
-                    t={t}
-                  />
+                    {t('settings.channels.enabled')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ol-channel-edit-button"
+                    onClick={() => setEditingId(channel.id)}
+                  >
+                    <Icon name="pencil" size={14} />
+                    {t('settings.channels.edit')}
+                    <Icon name="chevRight" size={14} />
+                  </button>
                 </div>
               </div>
-              <div
-                className={conservative ? 'ol-conservative-stack' : undefined}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  marginLeft: preferenceStack ? 0 : 30,
-                  width: preferenceStack ? '100%' : undefined,
-                }}
+            );
+            return retired ? (
+              <Tooltip
+                key={channel.id}
+                content={t('experimentalAsr.retiredHint')}
+                placement="bottom"
+                wrap
+                focusable
+                trigger={<span />}
               >
-                {testMode !== 'unavailable' && (
-                  <Btn
-                    size="sm"
-                    disabled={Boolean(testingIds[channel.id])}
-                    onClick={() => void runTest(channel)}
-                  >
-                    {t(
-                      testingIds[channel.id]
-                        ? 'settings.channels.verifying'
-                        : channel.lastTest && !channel.lastTest.ok
-                          ? 'settings.channels.reverify'
-                          : 'settings.channels.verify',
-                    )}
-                  </Btn>
-                )}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={!retired && channel.enabled}
-                  disabled={retired}
-                  aria-label={t('settings.channels.enabledFor', { name: label })}
-                  onClick={(event) => {
-                    void onToggle(channel, event.currentTarget);
-                  }}
-                  style={{ ...ghostBtn, display: 'inline-flex', alignItems: 'center', gap: 7 }}
-                >
-                  {/* Same track, knob and timing as the settings Toggle, in its small size. */}
-                  <span
-                    aria-hidden="true"
-                    className="ol-switch"
-                    data-size="sm"
-                    data-checked={channel.enabled && !retired ? '' : undefined}
-                  >
-                    <span className="ol-switch-thumb" />
-                  </span>
-                  {t('settings.channels.enabled')}
-                </button>
-                <button
-                  type="button"
-                  className="ol-channel-edit-button"
-                  onClick={() => setEditingId(channel.id)}
-                >
-                  <Icon name="pencil" size={14} />
-                  {t('settings.channels.edit')}
-                  <Icon name="chevRight" size={14} />
-                </button>
-              </div>
-            </div>
-          );
-          return retired ? (
-            <Tooltip
-              key={channel.id}
-              content={t('experimentalAsr.retiredHint')}
-              placement="bottom"
-              wrap
-              focusable
-              trigger={<span />}
-            >
-              {content}
-            </Tooltip>
-          ) : (
-            content
-          );
-        })}
+                {content}
+              </Tooltip>
+            ) : (
+              content
+            );
+          });
+        })()}
       </div>
 
       {dialogMount.mounted && dialogChannel && (

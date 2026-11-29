@@ -109,7 +109,9 @@ pub struct ProviderInvocation {
 
 pub(crate) struct DictationProviderInvocations {
     pub asr: ProviderInvocation,
+    pub asr_failover: Vec<ProviderInvocation>,
     pub llm: ProviderInvocation,
+    pub llm_failover: Vec<ProviderInvocation>,
     pub omni: ProviderInvocation,
 }
 
@@ -119,7 +121,23 @@ impl DictationProviderInvocations {
         llm: ProviderInvocation,
         omni: ProviderInvocation,
     ) -> Self {
-        Self { asr, llm, omni }
+        Self {
+            asr,
+            asr_failover: Vec::new(),
+            llm,
+            llm_failover: Vec::new(),
+            omni,
+        }
+    }
+
+    pub(crate) fn with_failover(
+        mut self,
+        asr_failover: Vec<ProviderInvocation>,
+        llm_failover: Vec<ProviderInvocation>,
+    ) -> Self {
+        self.asr_failover = asr_failover;
+        self.llm_failover = llm_failover;
+        self
     }
 }
 
@@ -220,16 +238,22 @@ pub struct DictationContext {
     pub audio_source: DictationAudioSource,
     pub output_target: DictationOutputTarget,
     pub(crate) normal_archive_successful_recording: bool,
+    pub(crate) normal_archive_processed: bool,
     pub recording: RecordingPlan,
     pub pipeline_mode: PipelineMode,
     pub correction_rules: Vec<crate::types::CorrectionRule>,
     /// Runtime-only commands, captured only for voice-started dictation.
     pub voice_activation: Option<crate::voice_activation::VoiceActivationTextPolicy>,
     pub asr: ProviderInvocation,
+    /// Ordered enabled backup ASR channels (may include cloud, local, or multimodal Omni)
+    /// tried seamlessly when the primary channel fails or returns an empty transcript on speech.
+    pub asr_failover: Vec<ProviderInvocation>,
     /// Local model a failed cloud ASR call is retried with, frozen at session
     /// start (see local_asr_fallback()); None when the fallback doesn't apply.
     pub asr_fallback: Option<ProviderInvocation>,
     pub llm: ProviderInvocation,
+    /// Ordered enabled backup LLM channels tried seamlessly when the primary polish channel fails.
+    pub llm_failover: Vec<ProviderInvocation>,
     /// Raw may start without an LLM. If translation is requested at stop,
     /// preserve the start-time resolution failure instead of using a disabled
     /// channel or silently selecting a newly configured provider.
@@ -304,7 +328,9 @@ impl DictationContext {
     ) -> Self {
         let DictationProviderInvocations {
             mut asr,
+            mut asr_failover,
             mut llm,
+            mut llm_failover,
             omni,
         } = providers;
         let hotwords = normalize_hotwords(hotwords);
@@ -315,44 +341,63 @@ impl DictationContext {
             &translation_target_language,
             &preferences.working_languages,
         );
-        let (fallback_asr_model, fallback_asr_language) =
-            selected_asr_details(preferences, &asr.provider_type);
-        if asr.model.is_none() {
-            asr.model = fallback_asr_model;
-        }
-        if asr.language.is_none() {
-            asr.language = fallback_asr_language;
-        }
-        if matches!(
-            asr.provider_type.as_str(),
-            "foundry-local" | "foundry-whisper" | "foundry-local-whisper"
-        ) {
-            if asr.runtime.is_none() {
-                asr.runtime = non_blank(&preferences.foundry_local_runtime_source);
+        let enrich_asr = |invocation: &mut ProviderInvocation| {
+            let (fallback_asr_model, fallback_asr_language) =
+                selected_asr_details(preferences, &invocation.provider_type);
+            if invocation.model.is_none() {
+                invocation.model = fallback_asr_model;
             }
-            if asr.keep_loaded_secs.is_none() {
-                asr.keep_loaded_secs = Some(preferences.foundry_local_asr_keep_loaded_secs);
+            if invocation.language.is_none() {
+                invocation.language = fallback_asr_language;
             }
-        } else if matches!(
-            asr.provider_type.as_str(),
-            "sherpa-onnx" | "sherpa-onnx-local"
-        ) {
-            if asr.keep_loaded_secs.is_none() {
-                asr.keep_loaded_secs = Some(preferences.sherpa_onnx_keep_loaded_secs);
+            if matches!(
+                invocation.provider_type.as_str(),
+                "foundry-local" | "foundry-whisper" | "foundry-local-whisper"
+            ) {
+                if invocation.runtime.is_none() {
+                    invocation.runtime = non_blank(&preferences.foundry_local_runtime_source);
+                }
+                if invocation.keep_loaded_secs.is_none() {
+                    invocation.keep_loaded_secs =
+                        Some(preferences.foundry_local_asr_keep_loaded_secs);
+                }
+            } else if matches!(
+                invocation.provider_type.as_str(),
+                "sherpa-onnx" | "sherpa-onnx-local"
+            ) {
+                if invocation.keep_loaded_secs.is_none() {
+                    invocation.keep_loaded_secs = Some(preferences.sherpa_onnx_keep_loaded_secs);
+                }
+            } else if matches!(
+                invocation.provider_type.as_str(),
+                "local-qwen3"
+                    | "local-qwen3-mlx"
+                    | "local-qwen3-c"
+                    | "local-whisper"
+                    | "apple-whisper"
+            ) && invocation.keep_loaded_secs.is_none()
+            {
+                invocation.keep_loaded_secs = Some(preferences.local_asr_keep_loaded_secs);
             }
-        } else if matches!(
-            asr.provider_type.as_str(),
-            "local-qwen3" | "local-qwen3-mlx" | "local-qwen3-c" | "local-whisper" | "apple-whisper"
-        ) && asr.keep_loaded_secs.is_none()
-        {
-            asr.keep_loaded_secs = Some(preferences.local_asr_keep_loaded_secs);
+            invocation.prompt = build_asr_prompt(&hotwords);
+        };
+        enrich_asr(&mut asr);
+        for backup in &mut asr_failover {
+            enrich_asr(backup);
         }
-        asr.prompt = build_asr_prompt(&hotwords);
         if llm.model.is_none() {
             llm.model = style_pack
                 .recommended_model
                 .clone()
                 .and_then(non_blank_owned);
+        }
+        for backup in &mut llm_failover {
+            if backup.model.is_none() {
+                backup.model = style_pack
+                    .recommended_model
+                    .clone()
+                    .and_then(non_blank_owned);
+            }
         }
         let prior_turns =
             eligible_polish_context_turns(recent_history, &style_pack.id, translation_active);
@@ -369,6 +414,7 @@ impl DictationContext {
         let debug_keep_processed =
             preferences.record_audio_for_debug && (preferences.debug_archive_processed || debug_both_off);
         let debug_keep_raw = preferences.record_audio_for_debug && preferences.debug_archive_raw;
+        let normal_archive_processed = debug_keep_processed || !debug_keep_raw;
         let automatic_prior_turns = prior_turns.clone();
         Self {
             style_choices: DictationStyleChoices {
@@ -382,6 +428,7 @@ impl DictationContext {
             audio_source: options.audio_source,
             output_target: options.output_target,
             normal_archive_successful_recording: preferences.record_audio_for_debug,
+            normal_archive_processed,
             recording: RecordingPlan {
                 microphone_device_name: non_blank(&preferences.microphone_device_name),
                 aec_reference_device_name: preferences.aec_reference_device_name.clone(),
@@ -402,8 +449,7 @@ impl DictationContext {
                 archive_processed: matches!(
                     options.output_target,
                     DictationOutputTarget::QuickNote | DictationOutputTarget::Undecided
-                ) || debug_keep_processed
-                    || !debug_keep_raw,
+                ) || normal_archive_processed,
                 archive_raw: debug_keep_raw,
                 archive_required: matches!(
                     options.output_target,
@@ -429,8 +475,10 @@ impl DictationContext {
             correction_rules: Vec::new(),
             voice_activation: None,
             asr,
+            asr_failover,
             asr_fallback,
             llm,
+            llm_failover,
             deferred_llm_error: None,
             unconfigured_llm_raw: None,
             raw_passthrough_prompt: None,
@@ -542,8 +590,9 @@ impl DictationContext {
     pub fn with_output_target(&self, target: DictationOutputTarget) -> Self {
         let mut next = self.clone();
         next.output_target = target;
-        let normal_archive_processed = self.normal_archive_successful_recording
-            && (self.recording.archive_processed || !self.recording.archive_raw);
+        // Preserve processed scratch audio whenever the user has not explicitly
+        // configured raw-only debug archiving, matching DictationContext::capture.
+        let normal_archive_processed = self.normal_archive_processed;
         let normal_archive_raw =
             self.normal_archive_successful_recording && self.recording.archive_raw;
         match target {
@@ -551,7 +600,7 @@ impl DictationContext {
                 next.insertion.enabled = false;
                 next.insertion.streaming = false;
                 next.recording.archive_successful_recording = false;
-                next.recording.archive_processed = false;
+                next.recording.archive_processed = true;
                 next.recording.archive_raw = false;
                 next.recording.archive_required = false;
             }
@@ -1370,5 +1419,60 @@ mod tests {
         assert!(!context.skips_polish_for_short_text("确定"));
         context.output_target = DictationOutputTarget::ForegroundApp;
         assert!(context.skips_polish_for_short_text("确定"));
+    }
+
+    #[test]
+    fn with_output_target_preserves_archive_processed_for_normal_dictation() {
+        let preferences = UserPreferences {
+            record_audio_for_debug: false,
+            debug_archive_processed: false,
+            debug_archive_raw: false,
+            ..UserPreferences::default()
+        };
+        let pack = builtin_style_pack_for_mode(preferences.default_mode);
+        let captured = DictationContext::capture(
+            &preferences,
+            &pack,
+            DictationProviderInvocations::new(
+                ProviderInvocation::for_provider("soniox"),
+                ProviderInvocation::for_provider("deepseek"),
+                ProviderInvocation::for_provider("omni"),
+            ),
+            Vec::new(),
+            Vec::new(),
+            &DictationStartOptions::default(),
+        );
+        assert!(captured.recording.archive_processed);
+
+        // api.rs calls with_output_target(ForegroundApp) on every start & stop.
+        let foreground = captured.with_output_target(DictationOutputTarget::ForegroundApp);
+        assert!(foreground.recording.archive_processed);
+        assert!(!foreground.recording.archive_successful_recording);
+
+        let cloud_note = captured.with_output_target(DictationOutputTarget::CloudNote);
+        assert!(cloud_note.recording.archive_processed);
+
+        // Explicit raw-only debug archiving must still keep archive_processed=false.
+        let raw_only_prefs = UserPreferences {
+            record_audio_for_debug: true,
+            debug_archive_processed: false,
+            debug_archive_raw: true,
+            ..UserPreferences::default()
+        };
+        let raw_only = DictationContext::capture(
+            &raw_only_prefs,
+            &pack,
+            DictationProviderInvocations::new(
+                ProviderInvocation::for_provider("soniox"),
+                ProviderInvocation::for_provider("deepseek"),
+                ProviderInvocation::for_provider("omni"),
+            ),
+            Vec::new(),
+            Vec::new(),
+            &DictationStartOptions::default(),
+        );
+        assert!(!raw_only.recording.archive_processed);
+        let raw_only_fg = raw_only.with_output_target(DictationOutputTarget::ForegroundApp);
+        assert!(!raw_only_fg.recording.archive_processed);
     }
 }

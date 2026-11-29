@@ -1,8 +1,8 @@
 {
   "scope": "Static shared IPC and runtime adapter command coverage; excludes event subscriptions and dynamic command names.",
-  "total": 195,
+  "total": 196,
   "wired": 108,
-  "missing": 87,
+  "missing": 88,
   "commands": [
     {
       "name": "accept_pending_correction",
@@ -647,6 +647,13 @@
         "src/lib/ipc/style-packs.ts"
       ],
       "implementation": "arkts"
+    },
+    {
+      "name": "inspect_history_recording",
+      "calledFrom": [
+        "src/lib/ipc/history.ts"
+      ],
+      "implementation": "unimplemented"
     },
     {
       "name": "is_wayland_cli_mode",

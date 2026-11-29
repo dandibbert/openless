@@ -64,6 +64,12 @@ impl RetranscriptionFailure {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RetranscribeArchiveOptions {
+    pub channel_id: Option<String>,
+    pub audio_optimization: crate::asr::soniox_recovery::RetranscribeAudioOptimization,
+}
+
 pub trait AuxiliaryApi: Send + Sync {
     fn repolish(
         &self,
@@ -88,6 +94,14 @@ pub trait AuxiliaryApi: Send + Sync {
                 attempted_asr: None,
             })
         })
+    }
+
+    fn retranscribe_archive_with_options(
+        &self,
+        archive: Arc<dyn crate::ports::RecordingArchive>,
+        _options: RetranscribeArchiveOptions,
+    ) -> BoxFuture<'static, Result<RetranscriptionResult, RetranscriptionFailure>> {
+        self.retranscribe_archive(archive)
     }
 }
 
@@ -153,14 +167,39 @@ impl AuxiliaryService {
         )
     }
 
-    async fn capture_retranscription_context(&self) -> Result<Arc<DictationContext>, BackendError> {
+    async fn capture_retranscription_context(
+        &self,
+        channel_id: Option<&str>,
+    ) -> Result<Arc<DictationContext>, BackendError> {
         let preferences = self.preferences.get();
-        let asr = crate::provider_resolution::resolve_session_provider(
-            &self.credential_store,
-            ProviderSlot::Asr,
-            &preferences.active_asr_provider,
-        )
-        .await?;
+        let asr = match channel_id.map(str::trim).filter(|id| !id.is_empty()) {
+            Some(id) => {
+                crate::provider_resolution::resolve_specific_asr_channel(
+                    &self.credential_store,
+                    id,
+                )
+                .await?
+            }
+            None => {
+                crate::provider_resolution::resolve_session_provider(
+                    &self.credential_store,
+                    ProviderSlot::Asr,
+                    &preferences.active_asr_provider,
+                )
+                .await?
+            }
+        };
+        let omni = if asr.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID {
+            crate::provider_resolution::resolve_session_provider(
+                &self.credential_store,
+                ProviderSlot::Omni,
+                &preferences.active_omni_provider,
+            )
+            .await
+            .unwrap_or_else(|_| ProviderInvocation::for_provider(&preferences.active_omni_provider))
+        } else {
+            ProviderInvocation::for_provider("auxiliary-unused-omni")
+        };
         self.capture_context(
             preferences,
             None,
@@ -168,7 +207,7 @@ impl AuxiliaryService {
             DictationProviderInvocations::new(
                 asr,
                 ProviderInvocation::for_provider("auxiliary-unused-llm"),
-                ProviderInvocation::for_provider("auxiliary-unused-omni"),
+                omni,
             ),
         )
     }
@@ -279,7 +318,7 @@ impl AuxiliaryApi for AuxiliaryService {
                 });
             }
             let context = service
-                .capture_retranscription_context()
+                .capture_retranscription_context(None)
                 .await
                 .map_err(|error| RetranscriptionFailure {
                     error,
@@ -306,6 +345,7 @@ impl AuxiliaryApi for AuxiliaryService {
                     &fallback_label,
                     chunk,
                     segment_index,
+                    crate::asr::soniox_recovery::RetranscribeAudioOptimization::Auto,
                 )
                 .await?;
                 if !combined.text.is_empty() && !output.text.is_empty() {
@@ -325,6 +365,14 @@ impl AuxiliaryApi for AuxiliaryService {
     fn retranscribe_archive(
         &self,
         archive: Arc<dyn crate::ports::RecordingArchive>,
+    ) -> BoxFuture<'static, Result<RetranscriptionResult, RetranscriptionFailure>> {
+        self.retranscribe_archive_with_options(archive, RetranscribeArchiveOptions::default())
+    }
+
+    fn retranscribe_archive_with_options(
+        &self,
+        archive: Arc<dyn crate::ports::RecordingArchive>,
+        options: RetranscribeArchiveOptions,
     ) -> BoxFuture<'static, Result<RetranscriptionResult, RetranscriptionFailure>> {
         let service = self.clone_for_future();
         Box::pin(async move {
@@ -352,7 +400,7 @@ impl AuxiliaryApi for AuxiliaryService {
                 });
             }
             let context = service
-                .capture_retranscription_context()
+                .capture_retranscription_context(options.channel_id.as_deref())
                 .await
                 .map_err(|error| RetranscriptionFailure {
                     error,
@@ -398,6 +446,7 @@ impl AuxiliaryApi for AuxiliaryService {
                     &fallback_label,
                     &pcm,
                     segment_index,
+                    options.audio_optimization,
                 )
                 .await?;
                 if !combined.text.is_empty() && !output.text.is_empty() {
@@ -423,9 +472,40 @@ async fn retranscribe_segment_with_recovery(
     fallback_label: &AsrCallLabel,
     pcm: &[u8],
     segment_index: usize,
+    audio_optimization: crate::asr::soniox_recovery::RetranscribeAudioOptimization,
 ) -> Result<RetranscriptionResult, RetranscriptionFailure> {
+    use crate::asr::soniox_recovery::RetranscribeAudioOptimization;
+
+    if !matches!(
+        audio_optimization,
+        RetranscribeAudioOptimization::Auto | RetranscribeAudioOptimization::Original
+    ) {
+        let pcm_owned = pcm.to_vec();
+        let (optimized_pcm, applied) = tokio::task::spawn_blocking(move || {
+            crate::asr::soniox_recovery::apply_audio_optimization(&pcm_owned, audio_optimization)
+        })
+        .await
+        .map_err(|error| RetranscriptionFailure {
+            error: BackendError::new(
+                BackendErrorCode::Internal,
+                format!("audio optimization task failed: {error}"),
+            ),
+            attempted_asr: Some(fallback_label.clone()),
+        })?;
+        log::info!(
+            "[history] retranscribe segment={} provider={} model={:?} audio_optimization={} applied={}",
+            segment_index,
+            context.asr.provider_type,
+            context.asr.model,
+            audio_optimization.as_str(),
+            applied,
+        );
+        return retranscribe_segment(service, context, fallback_label, &optimized_pcm).await;
+    }
+
     let first = retranscribe_segment(service, context, fallback_label, pcm).await?;
-    if !first.text.trim().is_empty()
+    if audio_optimization == RetranscribeAudioOptimization::Original
+        || !first.text.trim().is_empty()
         || !crate::asr::soniox_recovery::is_eligible(
             &context.asr.provider_type,
             context.asr.model.as_deref(),
@@ -464,12 +544,16 @@ async fn retranscribe_segment_with_recovery(
 
     if !candidate.is_changed() {
         log::info!(
-            "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} chars=0 elapsed_ms={}",
+            "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} lower_dbfs={:?} upper_dbfs={:?} high_dbfs={:?} peak_dbfs={:?} chars=0 elapsed_ms={}",
             recovery_session_id,
             segment_index,
             model,
             candidate.strategy.as_log_name(),
             region,
+            candidate.lower_rms_dbfs,
+            candidate.upper_rms_dbfs,
+            candidate.high_rms_dbfs,
+            candidate.peak_dbfs,
             recovery_started.elapsed().as_millis() as u64,
         );
         return Ok(first);
@@ -479,12 +563,16 @@ async fn retranscribe_segment_with_recovery(
         Ok(mut recovered) => {
             let chars = recovered.text.trim().chars().count();
             log::info!(
-                "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} chars={} elapsed_ms={}",
+                "[soniox-recovery] session_id={} entry=history_retranscribe segment={} model={} strategy={} region_ms={} lower_dbfs={:?} upper_dbfs={:?} high_dbfs={:?} peak_dbfs={:?} chars={} elapsed_ms={}",
                 recovery_session_id,
                 segment_index,
                 model,
                 candidate.strategy.as_log_name(),
                 region,
+                candidate.lower_rms_dbfs,
+                candidate.upper_rms_dbfs,
+                candidate.high_rms_dbfs,
+                candidate.peak_dbfs,
                 chars,
                 recovery_started.elapsed().as_millis() as u64,
             );

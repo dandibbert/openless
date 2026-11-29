@@ -227,7 +227,21 @@ impl ProviderService {
         if cancellation.is_cancelled() {
             return Err(cancelled_request());
         }
+        let thinking_enabled = request.thinking_enabled;
         let resolved = self.resolve(request).await?;
+        if resolved.kind == ProviderKind::Asr
+            && resolved.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID
+        {
+            let omni_resolved = self
+                .resolve(ProviderRequest {
+                    kind: ProviderKind::Omni,
+                    channel_id: None,
+                    thinking_enabled,
+                })
+                .await?;
+            self.validate_resolved(omni_resolved, cancellation).await?;
+            return Ok(ProviderCheckResult { ok: true });
+        }
         self.validate_resolved(resolved, cancellation).await?;
         Ok(ProviderCheckResult { ok: true })
     }

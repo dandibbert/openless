@@ -171,7 +171,8 @@ export const zhCN = {
     merge: '合并，并逐项处理冲突',
     replace: '使用云端资料替换本机同步资料',
     replaceWarning: '此操作会覆盖本机同步范围内的数据。若要保留本机修改，请选择‘合并’。',
-    mergeOverwriteDirection: '发生冲突时，选择本机版本会在合并同步时覆盖对应的云端条目，选择云端版本会覆盖对应的本机条目。',
+    mergeOverwriteDirection:
+      '发生冲突时，选择本机版本会在合并同步时覆盖对应的云端条目，选择云端版本会覆盖对应的本机条目。',
     restoreCheck: '我已检查恢复方式和冲突处理选择。',
     applyRestore: '确认恢复',
     conflictProgress: '已处理 {{selected}} / {{total}} 项冲突',
@@ -785,6 +786,30 @@ export const zhCN = {
       Provider: '识别服务请求失败，请检查渠道或网络后重试',
       InvalidId: '这条记录的录音标识无效',
     },
+    retranscribePanel: {
+      title: '重新转录选项',
+      quickOpen: '切换模型 / 优化音频重转',
+      inspecting: '正在分析音频特征…',
+      peakLabel: '峰值 {{value}} dBFS',
+      loudnessLabel: '响度 {{value}} dBFS',
+      burstDetected: '检测到 {{seconds}}s 开头强音',
+      lowSpeechHint: '音频能量偏低（疑似静音）',
+      modelLabel: '转录模型 / 渠道',
+      currentDefault: '当前主用识别渠道',
+      omniOption: '多模态模型（Omni）',
+      optimizationLabel: '音频优化',
+      recommended: '推荐',
+      run: '开始重新转录',
+      hint: '仅对本次转录生效，不会改动默认识别渠道或原录音文件。',
+      opt: {
+        auto: '自动恢复（原音首试，空结果自动优化）',
+        original: '原音（不处理）',
+        first_burst_attenuate: '压低开头强音突刺（-28 dB）',
+        gain_and_limit: '提升小声音量 + 限幅（+13 dB）',
+        normalize: '响度归一化 + 防削波限幅',
+        dsp_enhance: '内置降噪 + 语音增强',
+      },
+    },
     showRaw: '查看原文',
     hideRaw: '隐藏原文',
     rawLabel: '原文',
@@ -1161,7 +1186,8 @@ export const zhCN = {
   selectionAsk: {
     desktopContext: {
       title: '向「随便问」提供应用名称',
-      description: '唤起「随便问」时，记录前台和已打开应用的名称，并在发送问题时提供给模型。不读取窗口内容。',
+      description:
+        '唤起「随便问」时，记录前台和已打开应用的名称，并在发送问题时提供给模型。不读取窗口内容。',
       saveFailed: '无法更新「随便问」的桌面上下文权限。',
     },
     title: '随便问',
@@ -1297,8 +1323,7 @@ export const zhCN = {
 
       title: '表达习惯',
       enabled: '学习表达习惯',
-      description:
-        '学习分行和标点习惯，用于后续润色。',
+      description: '学习分行和标点习惯，用于后续润色。',
       status: '已形成 {{count}} 项稳定偏好',
       clear: '清除表达习惯',
       error: '无法读取或保存表达习惯，请重试。',
@@ -1321,15 +1346,13 @@ export const zhCN = {
       characters: '{{count}} 个字符',
       reset: '恢复默认参数',
       saveError: '保存失败，请重试。',
-      description:
-        '从听写后的手动改词中学习，确认后加入词典。',
+      description: '从听写后的手动改词中学习，确认后加入词典。',
     },
     dataStorage: {
       title: '数据存储',
       desc: '本机保留的历史会话与对话上下文。',
       cursorContextLabel: '光标上下文（实验）',
-      cursorContextDesc:
-        '润色时将光标附近的文字提供给模型作参考。',
+      cursorContextDesc: '润色时将光标附近的文字提供给模型作参考。',
     },
     localMigration: {
       title: '本地配置迁移',
@@ -1422,12 +1445,10 @@ export const zhCN = {
         systemNoise: '系统降噪',
         systemAgc: '系统自动增益',
         unavailable: '当前设备不支持',
-        androidEffectsHint:
-          '使用设备提供的回声消除、降噪和自动增益。',
+        androidEffectsHint: '使用设备提供的回声消除、降噪和自动增益。',
         effectsActive: '本次录音已启用系统音效。',
         spectrum: '输入／处理后频谱',
-        spectrumHint:
-          '对比录音处理前后的频谱。',
+        spectrumHint: '对比录音处理前后的频谱。',
         spectrumLegend: '灰色：输入 · 彩色：处理后 · 20 Hz–24 kHz',
         spectrumWaiting: '等待录音',
         presets: '均衡器预设',
@@ -1470,11 +1491,9 @@ export const zhCN = {
         reset: '恢复增强默认设置',
       },
       echoCancellationLabel: '播放回声抑制',
-      echoCancellationDesc:
-        '使用本机播放参考，抑制录音中的系统声音回声。下次录音生效。',
+      echoCancellationDesc: '使用本机播放参考，抑制录音中的系统声音回声。下次录音生效。',
       audioEnhancementLabel: '语音增强',
-      audioEnhancementDesc:
-        '降低背景噪声，并自动调整音量。下次录音生效。',
+      audioEnhancementDesc: '降低背景噪声，并自动调整音量。下次录音生效。',
       voiceActivationLabel: '语音唤醒听写',
       voiceActivationDesc:
         '仅在 Windows 桌面端启用本地语音命令唤醒听写。待机音频只在内存中处理，不会上传或保存；会增加功耗并保持麦克风指示灯亮起。',
@@ -1606,7 +1625,8 @@ export const zhCN = {
       done: '完成',
       llmTitle: '文字处理渠道',
       asrTitle: '语音识别渠道',
-      current: '当前使用',
+      current: '主用',
+      failoverRank: '备用 {{rank}}',
       enabled: '启用',
       disabled: '已停用',
       enabledFor: '启用 {{name}}',
@@ -1619,8 +1639,7 @@ export const zhCN = {
       passed: '验证通过',
       failed: '验证失败 · {{reason}}',
       failedPlain: '验证失败',
-      failureKeepsEnabled:
-        '验证失败不会自动停用。请求仍使用列表中第一个已启用的渠道，不会自动改用下一个。',
+      failureKeepsEnabled: '验证失败不会自动停用；实际请求会按已启用渠道的顺序依次故障转移。',
       reverify: '重新验证',
       elapsed: '耗时 {{ms}} ms',
       staleResult: '结果已超过 24 小时',
@@ -1643,7 +1662,8 @@ export const zhCN = {
       errEndpoint: '地址',
       errGeneric: '失败',
       dragHint: '按住拖动可调整优先级',
-      orderHint: '列表中第一个启用的渠道用于请求。拖动调整顺序；停用的渠道移到末尾。',
+      orderHint:
+        '按拖拽顺序无感故障转移：第 1 个启用渠道为主用，失败或无结果时自动切换至下一个已启用渠道；停用渠道不参与。',
       empty: '还没有渠道。点击「添加渠道」，连接你的第一个服务。',
       add: '添加渠道',
       edit: '编辑',
@@ -1667,6 +1687,9 @@ export const zhCN = {
       localModelLabel: '本地模型',
       localModelEmpty: '尚未下载本地模型',
       appleSpeechLocalNote: 'Apple 语音识别使用系统内置引擎，无需选择模型。',
+      omniAsrBridgeShort: '复用「多模态」设置中的模型',
+      omniAsrBridgeNote:
+        '直接复用「多模态」标签里配置的多模态模型进行语音转写，无需重复填写密钥；拖到其他 ASR 渠道下方即可作为自动兜底节点。',
       localEngineNote:
         '已下载的本地模型在上方下拉里直接选择；更多模型在「本地模型」看板下载与管理。',
       localTag: '本地',
@@ -1735,6 +1758,7 @@ export const zhCN = {
         asrIflytek: '讯飞实时语音转写',
         asrTencentCloud: '腾讯云混元实时 ASR',
         asrGemini: 'Google Gemini 专用转写',
+        asrOmni: '多模态模型（Omni 兜底）',
         asrElevenLabs: 'ElevenLabs Scribe',
         asrSherpaOnnxLocal: '本地 sherpa-onnx（实验性）',
         asrFoundryLocalWhisper: '本地 Whisper（Foundry Local）',

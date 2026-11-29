@@ -186,7 +186,8 @@ export const ja: typeof zhCN = {
     replace: '同期対象のローカルデータをクラウドの内容で置換',
     replaceWarning:
       '同期範囲のローカルデータを置き換えます。ローカルの変更を残すにはマージを選んでください。',
-    mergeOverwriteDirection: '競合時に端末の項目を選ぶと、同期時にクラウドの項目を上書きします。クラウドを選ぶと端末の項目を上書きします。',
+    mergeOverwriteDirection:
+      '競合時に端末の項目を選ぶと、同期時にクラウドの項目を上書きします。クラウドを選ぶと端末の項目を上書きします。',
     restoreCheck: '復元方法と競合の選択を確認しました。',
     applyRestore: '復元を確認',
     conflictProgress: '競合を {{selected}} / {{total}} 件解決済み',
@@ -813,6 +814,30 @@ export const ja: typeof zhCN = {
       Provider: '認識リクエストに失敗しました。チャンネルまたは接続を確認してください',
       InvalidId: '録音の識別子が無効です',
     },
+    retranscribePanel: {
+      title: '再文字起こしオプション',
+      quickOpen: 'モデル切替 / 音声最適化で再文字起こし',
+      inspecting: '音声を解析中…',
+      peakLabel: 'ピーク {{value}} dBFS',
+      loudnessLabel: '音量 {{value}} dBFS',
+      burstDetected: '{{seconds}}秒に冒頭ノイズを検出',
+      lowSpeechHint: '音声エネルギーが低めです',
+      modelLabel: 'モデル / チャンネル',
+      currentDefault: '現在のメイン ASR',
+      omniOption: 'マルチモーダル（Omni）',
+      optimizationLabel: '音声最適化',
+      recommended: '推奨',
+      run: '再文字起こしを開始',
+      hint: '今回のみ適用され、デフォルトの ASR 設定や元の録音ファイルは変更されません。',
+      opt: {
+        auto: '自動リカバリ（原音で試行し、空の場合に自動最適化）',
+        original: '原音のまま（処理なし）',
+        first_burst_attenuate: '冒頭の強いノイズを低減（-28 dB）',
+        gain_and_limit: '小音量を増幅 + リミッター（+13 dB）',
+        normalize: '音量正規化 + リミッター',
+        dsp_enhance: '内蔵ノイズ抑制 + 音声強調',
+      },
+    },
     showRaw: '原文を表示',
     hideRaw: '原文を隠す',
     rawLabel: '原文',
@@ -1200,7 +1225,8 @@ export const ja: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: 'アプリ名を「Ask」と共有',
-      description: '「Ask」を開いたときに使用中と起動中のアプリ名を記録し、質問を送信するときにモデルへ渡します。ウィンドウの内容は読み取りません。',
+      description:
+        '「Ask」を開いたときに使用中と起動中のアプリ名を記録し、質問を送信するときにモデルへ渡します。ウィンドウの内容は読み取りません。',
       saveFailed: '「Ask」のデスクトップ情報の共有設定を更新できませんでした。',
     },
     title: '何でも質問',
@@ -1268,8 +1294,7 @@ export const ja: typeof zhCN = {
       voiceEnhancementTitle: '音声強調と再生抑制',
       cursorContextTitle: '認識',
       startupDiagnosticsTitle: '起動診断',
-      cursorContextHint:
-        '初期設定で有効です。',
+      cursorContextHint: '初期設定で有効です。',
     },
     advancedGroups: {
       recording: '録音',
@@ -1341,8 +1366,7 @@ export const ja: typeof zhCN = {
 
       title: '表現の習慣',
       enabled: '表現の習慣を学習',
-      description:
-        '改行や句読点の好みを学習し、次回以降の文章調整に使います。',
+      description: '改行や句読点の好みを学習し、次回以降の文章調整に使います。',
       status: '安定した好み {{count}} 件',
       clear: '表現の習慣を消去',
       error: '表現の習慣を読み書きできませんでした。',
@@ -1366,15 +1390,13 @@ export const ja: typeof zhCN = {
       characters: '{{count}} 文字',
       reset: '設定値をリセット',
       saveError: '保存できませんでした。再試行してください。',
-      description:
-        '音声入力後の手動修正を学習し、確認した単語を辞書に追加します。',
+      description: '音声入力後の手動修正を学習し、確認した単語を辞書に追加します。',
     },
     dataStorage: {
       title: 'データ保存',
       desc: 'この端末に保存される会話履歴とコンテキスト。',
       cursorContextLabel: 'カーソル文脈（実験的）',
-      cursorContextDesc:
-        '文章調整の際に、カーソル付近のテキストを参考としてモデルに送信します。',
+      cursorContextDesc: '文章調整の際に、カーソル付近のテキストを参考としてモデルに送信します。',
     },
     localMigration: {
       title: 'ローカル設定の移行',
@@ -1473,12 +1495,10 @@ export const ja: typeof zhCN = {
         systemNoise: 'System noise suppression',
         systemAgc: 'System automatic gain',
         unavailable: 'Unavailable on this device',
-        androidEffectsHint:
-          '端末のエコー除去、ノイズ抑制、自動ゲインを使います。',
+        androidEffectsHint: '端末のエコー除去、ノイズ抑制、自動ゲインを使います。',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint:
-          '処理前後の録音スペクトルを比較します。',
+        spectrumHint: '処理前後の録音スペクトルを比較します。',
         spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: '録音待ち',
         presets: 'Equalizer presets',
@@ -1493,10 +1513,8 @@ export const ja: typeof zhCN = {
         aecOff: 'オフ',
         aecLight: '軽量（低 CPU）',
         aecModel: 'モデル（高精度）',
-        aecModelHint:
-          'エコー抑制を強化し、CPU 使用量が増えます。',
-        aecHint:
-          'スピーカーの再生音がマイクに入ることで生じるエコーを抑えます。',
+        aecModelHint: 'エコー抑制を強化し、CPU 使用量が増えます。',
+        aecHint: 'スピーカーの再生音がマイクに入ることで生じるエコーを抑えます。',
         buffer: '出力バッファ',
         noise: 'Noise reduction',
         dereverb: 'Comb filter',
@@ -1505,20 +1523,17 @@ export const ja: typeof zhCN = {
         agc: 'Automatic gain',
         vad: 'Speech gate',
         title: 'Speech enhancement settings',
-        description:
-          'ノイズ除去、エコー抑制、音量、イコライザーを調整します。',
+        description: 'ノイズ除去、エコー抑制、音量、イコライザーを調整します。',
         off: 'Off',
         spectral: 'Spectral subtraction',
         strength: 'Noise reduction strength',
         target: 'Target level',
         attack: 'Attack speed',
         decay: 'Release speed',
-        vadHint:
-          '小さい音の区間の音量を下げます。',
+        vadHint: '小さい音の区間の音量を下げます。',
         threshold: 'Speech gate threshold',
         tone: 'Tone and room adjustments',
-        combHint:
-          '声の響きと音色を調整します。',
+        combHint: '声の響きと音色を調整します。',
         preamp: 'Equalizer preamp',
         order: 'Processing order',
         up: 'Move up',
@@ -1529,8 +1544,7 @@ export const ja: typeof zhCN = {
       echoCancellationDesc:
         '本機の再生音を参照して録音のエコーを抑えます。次の録音から適用します。',
       audioEnhancementLabel: '音声強調',
-      audioEnhancementDesc:
-        '背景ノイズを減らし、音量を自動調整します。次の録音から適用します。',
+      audioEnhancementDesc: '背景ノイズを減らし、音量を自動調整します。次の録音から適用します。',
       muteDuringRecordingLabel: '録音中はミュート',
       muteDuringRecordingDesc:
         '録音中にシステム出力を一時的にミュートし、スピーカーのエコーを防ぎます。',
@@ -1673,6 +1687,7 @@ export const ja: typeof zhCN = {
       llmTitle: 'テキスト処理チャンネル',
       asrTitle: '音声認識チャンネル',
       current: '使用中',
+      failoverRank: 'バックアップ {{rank}}',
       enabled: '有効',
       disabled: '無効',
       enabledFor: '{{name}} を有効にする',
@@ -1738,6 +1753,9 @@ export const ja: typeof zhCN = {
       localModelEmpty: 'ローカルモデル未ダウンロード',
       appleSpeechLocalNote:
         'Apple 音声認識はシステム内蔵エンジンを使用するため、モデル選択は不要です。',
+      omniAsrBridgeShort: 'マルチモーダルタブのモデルを使用',
+      omniAsrBridgeNote:
+        'マルチモーダルタブで設定したモデルをそのまま音声文字起こしに利用します。メイン ASR の下に配置すると自動でフォールバックします。',
       localEngineNote:
         'ダウンロード済みのローカルモデルは上のドロップダウンで直接選択できます。他のモデルは「ローカルモデル」でダウンロード・管理します。',
       localTag: 'ローカル',
@@ -1806,6 +1824,7 @@ export const ja: typeof zhCN = {
         asrXiaomiMimo: 'Xiaomi MiMo ASR',
         asrIflytek: 'iFlytek リアルタイム音声認識',
         asrGemini: 'Google Gemini Transcribe',
+        asrOmni: 'マルチモーダル（Omni フォールバック）',
         asrTencentCloud: 'Tencent Cloud Hunyuan リアルタイム ASR',
         asrElevenLabs: 'ElevenLabs Scribe',
         asrSherpaOnnxLocal: 'ローカル sherpa-onnx（実験的）',

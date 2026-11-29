@@ -184,7 +184,8 @@ export const de: typeof zhCN = {
     replace: 'Synchronisierte lokale Daten durch Cloud-Daten ersetzen',
     replaceWarning:
       'Lokale Daten im Sync-Umfang werden ersetzt. Zum Behalten lokaler Änderungen Zusammenführen wählen.',
-    mergeOverwriteDirection: 'Bei einem Konflikt überschreibt die lokale Version beim Synchronisieren den Cloud-Eintrag. Die Cloud-Version überschreibt den lokalen Eintrag.',
+    mergeOverwriteDirection:
+      'Bei einem Konflikt überschreibt die lokale Version beim Synchronisieren den Cloud-Eintrag. Die Cloud-Version überschreibt den lokalen Eintrag.',
     restoreCheck: 'Ich habe Wiederherstellungsart und Konfliktentscheidungen geprüft.',
     applyRestore: 'Wiederherstellung bestätigen',
     conflictProgress: '{{selected}} von {{total}} Konflikten gelöst',
@@ -839,6 +840,30 @@ export const de: typeof zhCN = {
       Provider: 'Erkennungsanfrage fehlgeschlagen; Kanal oder Netzwerk prüfen',
       InvalidId: 'Ungültige Aufnahme-ID',
     },
+    retranscribePanel: {
+      title: 'Optionen zum erneuten Transkribieren',
+      quickOpen: 'Modell wechseln / Audio optimieren',
+      inspecting: 'Audio wird analysiert…',
+      peakLabel: 'Spitze {{value}} dBFS',
+      loudnessLabel: 'Lautheit {{value}} dBFS',
+      burstDetected: 'Anfangsspitze bei {{seconds}}s erkannt',
+      lowSpeechHint: 'Geringe Sprachenergie erkannt',
+      modelLabel: 'Modell / Kanal',
+      currentDefault: 'Aktueller Haupt-ASR',
+      omniOption: 'Multimodal (Omni)',
+      optimizationLabel: 'Audio-Optimierung',
+      recommended: 'Empfohlen',
+      run: 'Erneut transkribieren',
+      hint: 'Gilt nur für diesen Durchlauf; Standard-ASR und Original-WAV bleiben unverändert.',
+      opt: {
+        auto: 'Auto-Wiederherstellung',
+        original: 'Original-Audio (unbearbeitet)',
+        first_burst_attenuate: 'Anfangsspitze dämpfen (-28 dB)',
+        gain_and_limit: 'Leise Sprache verstärken (+13 dB + Limiter)',
+        normalize: 'Lautheit normalisieren + Limiter',
+        dsp_enhance: 'Integrierte Rauschunterdrückung & Sprachverbesserung',
+      },
+    },
     showRaw: 'Rohtext anzeigen',
     hideRaw: 'Rohtext ausblenden',
     rawLabel: 'Rohtext',
@@ -1236,7 +1261,8 @@ export const de: typeof zhCN = {
   selectionAsk: {
     desktopContext: {
       title: 'App-Namen mit Ask teilen',
-      description: 'Beim Öffnen von Ask die Namen der aktiven und geöffneten Apps erfassen und beim Senden einer Frage an das Modell weitergeben. Fensterinhalte werden nicht gelesen.',
+      description:
+        'Beim Öffnen von Ask die Namen der aktiven und geöffneten Apps erfassen und beim Senden einer Frage an das Modell weitergeben. Fensterinhalte werden nicht gelesen.',
       saveFailed: 'Die Berechtigung zum Teilen des Desktop-Kontexts konnte nicht geändert werden.',
     },
     title: 'Alles fragen',
@@ -1306,8 +1332,7 @@ export const de: typeof zhCN = {
       voiceEnhancementTitle: 'Sprachverbesserung und Wiedergabeunterdrückung',
       cursorContextTitle: 'Wahrnehmung',
       startupDiagnosticsTitle: 'Startdiagnose',
-      cursorContextHint:
-        'Standardmäßig aktiviert.',
+      cursorContextHint: 'Standardmäßig aktiviert.',
     },
     advancedGroups: {
       recording: 'Aufnahme',
@@ -1415,8 +1440,7 @@ export const de: typeof zhCN = {
       title: 'Datenspeicherung',
       desc: 'Gesprächsverlauf und Kontext, die auf diesem Gerät gespeichert werden.',
       cursorContextLabel: 'Cursorkontext (experimentell)',
-      cursorContextDesc:
-        'Text am Cursor dem Modell als Referenz für die Textüberarbeitung senden.',
+      cursorContextDesc: 'Text am Cursor dem Modell als Referenz für die Textüberarbeitung senden.',
     },
     localMigration: {
       title: 'Lokale Konfigurationsmigration',
@@ -1521,8 +1545,7 @@ export const de: typeof zhCN = {
           'Echounterdrückung, Rauschunterdrückung und automatische Verstärkung des Geräts nutzen.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint:
-          'Das Aufnahmespektrum vor und nach der Verarbeitung vergleichen.',
+        spectrumHint: 'Das Aufnahmespektrum vor und nach der Verarbeitung vergleichen.',
         spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: 'Warten auf Aufnahme',
         presets: 'Equalizer presets',
@@ -1537,10 +1560,8 @@ export const de: typeof zhCN = {
         aecOff: 'Aus',
         aecLight: 'Leicht (wenig CPU)',
         aecModel: 'Modell (stärker)',
-        aecModelHint:
-          'Stärkere Echounterdrückung mit höherer CPU-Auslastung.',
-        aecHint:
-          'Vom Mikrofon erfasste Lautsprecherwiedergabe unterdrücken.',
+        aecModelHint: 'Stärkere Echounterdrückung mit höherer CPU-Auslastung.',
+        aecHint: 'Vom Mikrofon erfasste Lautsprecherwiedergabe unterdrücken.',
         buffer: 'Ausgabepuffer',
         noise: 'Noise reduction',
         dereverb: 'Comb filter',
@@ -1549,20 +1570,17 @@ export const de: typeof zhCN = {
         agc: 'Automatic gain',
         vad: 'Speech gate',
         title: 'Speech enhancement settings',
-        description:
-          'Rauschunterdrückung, Echounterdrückung, Lautstärke und Equalizer einstellen.',
+        description: 'Rauschunterdrückung, Echounterdrückung, Lautstärke und Equalizer einstellen.',
         off: 'Off',
         spectral: 'Spectral subtraction',
         strength: 'Noise reduction strength',
         target: 'Target level',
         attack: 'Attack speed',
         decay: 'Release speed',
-        vadHint:
-          'Die Lautstärke leiser Passagen absenken.',
+        vadHint: 'Die Lautstärke leiser Passagen absenken.',
         threshold: 'Speech gate threshold',
         tone: 'Tone and room adjustments',
-        combHint:
-          'Resonanz und Stimmklang anpassen.',
+        combHint: 'Resonanz und Stimmklang anpassen.',
         preamp: 'Equalizer preamp',
         order: 'Processing order',
         up: 'Move up',
@@ -1723,6 +1741,7 @@ export const de: typeof zhCN = {
       llmTitle: 'Kanäle für Textverarbeitung',
       asrTitle: 'Kanäle für Spracherkennung',
       current: 'Aktuell verwendet',
+      failoverRank: 'Reserve {{rank}}',
       enabled: 'Aktiviert',
       disabled: 'Deaktiviert',
       enabledFor: '{{name}} aktivieren',
@@ -1791,6 +1810,9 @@ export const de: typeof zhCN = {
       localModelEmpty: 'Noch kein lokales Modell heruntergeladen',
       appleSpeechLocalNote:
         'Apple Speech verwendet die integrierte System-Engine. Eine Modellauswahl ist nicht erforderlich.',
+      omniAsrBridgeShort: 'Nutzt Modell aus dem Multimodal-Tab',
+      omniAsrBridgeNote:
+        'Verwendet das im Tab „Multimodal“ konfigurierte Modell für die Sprachtranskription. Unterhalb des Haupt-ASR anordnen für automatisches Failover.',
       localEngineNote:
         'Heruntergeladene lokale Modelle können oben direkt gewählt werden. Weitere Modelle findest du unter „Lokale Modelle“.',
       localTag: 'Lokal',
@@ -1847,6 +1869,7 @@ export const de: typeof zhCN = {
         asrSoniox: 'Soniox Echtzeit-ASR',
         asrAssemblyAi: 'AssemblyAI Echtzeit-ASR',
         asrGemini: 'Google Gemini Transcribe',
+        asrOmni: 'Multimodal (Omni-Fallback)',
         asrTencentCloud: 'Tencent Cloud Hunyuan Echtzeit-ASR',
         asrBailian: 'Alibaba Bailian Echtzeit-ASR',
         asrBailianQwen3: 'Bailian Qwen3 Realtime ASR',
@@ -2583,8 +2606,7 @@ export const de: typeof zhCN = {
       debug: 'Diagnoseaufnahmen speichern, Cursorkontext prüfen und Protokolle exportieren.',
       voiceEnhancement:
         'Erweiterte Audioverarbeitung, Rauschunterdrückung und Unterdrückung von Wiedergabehall festlegen.',
-      cursorContext:
-        'Cursor-Kontext, Korrekturlernen und Ausdrucksgewohnheiten verwalten.',
+      cursorContext: 'Cursor-Kontext, Korrekturlernen und Ausdrucksgewohnheiten verwalten.',
       startupDiagnostics: 'Startzeiten, Backend-Verbindungen und verzögerte Prüfungen ansehen.',
     },
     descriptions: {

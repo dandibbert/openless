@@ -38,22 +38,56 @@ export function readAudioRecording(sessionId: string): Promise<string> {
   );
 }
 
+export type RetranscribeAudioOptimization =
+  'auto' | 'original' | 'gain_and_limit' | 'first_burst_attenuate' | 'normalize' | 'dsp_enhance';
+
+export interface AudioInspection {
+  durationMs: number;
+  lowerRmsDbfs: number | null;
+  upperRmsDbfs: number | null;
+  highRmsDbfs: number | null;
+  peakDbfs: number | null;
+  hasSpeech: boolean;
+  burstStartMs: number | null;
+  burstEndMs: number | null;
+  recommendedOptimization: RetranscribeAudioOptimization;
+}
+
+export interface RetranscribeRecordingOptions {
+  channelId?: string | null;
+  audioOptimization?: RetranscribeAudioOptimization | null;
+}
+
 export interface HistoryRetranscriptionResult {
   text: string;
   updatedEntry: DictationSession | null;
+  asrProvider?: string;
+  asrModel?: string | null;
+  asrMs?: number;
 }
 
-/** Re-transcribes a history entry with an archived recording using the current ASR provider
- *  (issue #613 / #1046).
+export function inspectHistoryRecording(sessionId: string): Promise<AudioInspection> {
+  return invokeOrMock('inspect_history_recording', { sessionId }, () =>
+    previewHistory.inspectRecording(sessionId),
+  );
+}
+
+/** Re-transcribes a history entry with an archived recording using the current or selected ASR
+ *  provider and optional audio optimization (issue #613 / #1046).
  *  Transcription-failed entries get repaired; completed / polish-failed entries only get a
- *  transient result, never overwriting the original history.
- *  Throws on failure (e.g. "retranscription still found no speech" / "recording not
- *  found"); the recording is kept, never lost.
- *  Callable on successful, polish-failed, and transcription-failed entries; the backend
- *  re-validates the recording and capability boundaries. */
-export function retranscribeRecording(sessionId: string): Promise<HistoryRetranscriptionResult> {
-  return invokeOrMock('retranscribe_recording', { sessionId }, () =>
-    previewHistory.retranscribe(sessionId),
+ *  transient result, never overwriting the original history. */
+export function retranscribeRecording(
+  sessionId: string,
+  options?: RetranscribeRecordingOptions,
+): Promise<HistoryRetranscriptionResult> {
+  return invokeOrMock(
+    'retranscribe_recording',
+    {
+      sessionId,
+      channelId: options?.channelId ?? null,
+      audioOptimization: options?.audioOptimization ?? null,
+    },
+    () => previewHistory.retranscribe(sessionId),
   );
 }
 

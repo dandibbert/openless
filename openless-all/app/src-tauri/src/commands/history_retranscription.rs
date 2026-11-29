@@ -5,11 +5,66 @@ use openless_core::DictationSession;
 pub struct HistoryRetranscriptionResult {
     pub text: String,
     pub updated_entry: Option<DictationSession>,
+    pub asr_provider: String,
+    pub asr_model: Option<String>,
+    pub asr_ms: u64,
 }
 
+#[allow(dead_code)]
+pub(super) async fn inspect_recording_with_path(
+    core: &openless_core::OpenLessBackend,
+    session_id: String,
+    recording_path: impl FnOnce(&str) -> Result<std::path::PathBuf, String>,
+) -> Result<openless_core::AudioInspection, String> {
+    let entry = core
+        .list_history()
+        .map_err(|_| "historyRetranscribeStorage".to_string())?
+        .into_iter()
+        .find(|entry| entry.id == session_id)
+        .ok_or_else(|| "historyRetranscribeMissing".to_string())?;
+    if entry.has_audio_recording != Some(true) {
+        return Err("historyRetranscribeMissing".into());
+    }
+    let path = recording_path(&session_id).map_err(|_| "historyRetranscribeMissing".to_string())?;
+    tokio::task::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let archive = HistoryWavArchive::open(&path)?;
+        let read_len = usize::try_from(archive.len.min(32_000 * 300)).unwrap_or(0);
+        if read_len == 0 || !read_len.is_multiple_of(2) {
+            return Err("historyRetranscribeInvalidAudio".to_string());
+        }
+        let mut file = archive
+            .file
+            .lock()
+            .map_err(|_| "historyRetranscribeStorage".to_string())?;
+        file.seek(SeekFrom::Start(archive.offset))
+            .map_err(|_| "historyRetranscribeStorage".to_string())?;
+        let mut pcm = vec![0u8; read_len];
+        file.read_exact(&mut pcm)
+            .map_err(|_| "historyRetranscribeStorage".to_string())?;
+        let mut inspection = openless_core::inspect_audio_pcm(&pcm);
+        inspection.duration_ms =
+            (archive.len / 32_000) * 1_000 + ((archive.len % 32_000) * 1_000) / 32_000;
+        Ok(inspection)
+    })
+    .await
+    .map_err(|_| "historyRetranscribeStorage".to_string())?
+}
+
+#[allow(dead_code)]
 pub(super) async fn retranscribe_recording_with_path(
     core: &openless_core::OpenLessBackend,
     session_id: String,
+    recording_path: impl FnOnce(&str) -> Result<std::path::PathBuf, String>,
+) -> Result<HistoryRetranscriptionResult, String> {
+    retranscribe_recording_with_options_and_path(core, session_id, None, None, recording_path).await
+}
+
+pub(super) async fn retranscribe_recording_with_options_and_path(
+    core: &openless_core::OpenLessBackend,
+    session_id: String,
+    channel_id: Option<String>,
+    audio_optimization: Option<String>,
     recording_path: impl FnOnce(&str) -> Result<std::path::PathBuf, String>,
 ) -> Result<HistoryRetranscriptionResult, String> {
     let entry = core
@@ -34,6 +89,19 @@ pub(super) async fn retranscribe_recording_with_path(
     {
         return Err("historyRetranscribeUnsupported".into());
     }
+    let optimization = match audio_optimization.as_deref() {
+        Some(value) if !value.trim().is_empty() => {
+            openless_core::RetranscribeAudioOptimization::parse(value)
+                .ok_or_else(|| "historyRetranscribeConfiguration".to_string())?
+        }
+        _ => openless_core::RetranscribeAudioOptimization::Auto,
+    };
+    let options = openless_core::RetranscribeArchiveOptions {
+        channel_id: channel_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty()),
+        audio_optimization: optimization,
+    };
     let path = recording_path(&session_id).map_err(|_| "historyRetranscribeMissing".to_string())?;
     let archive = tokio::task::spawn_blocking(move || HistoryWavArchive::open(&path))
         .await
@@ -44,7 +112,7 @@ pub(super) async fn retranscribe_recording_with_path(
     let retranscription = core
         .services()
         .auxiliary
-        .retranscribe_archive(std::sync::Arc::new(archive))
+        .retranscribe_archive_with_options(std::sync::Arc::new(archive), options)
         .await
         .map_err(|failure| {
             // Only bounded categories leave this command; provider bodies may contain secrets.
@@ -60,15 +128,18 @@ pub(super) async fn retranscribe_recording_with_path(
         })?;
     let text = retranscription.text;
     let asr_call_label = retranscription.asr;
+    let retranscribe_ms = retranscribe_started.elapsed().as_millis() as u64;
     if text.trim().is_empty() {
         log::info!(
-            "[history] retranscribe id={} bytes={} result=empty_transcript",
+            "[history] retranscribe id={} bytes={} provider={} model={:?} elapsed_ms={} result=empty_transcript",
             session_id,
-            pcm_bytes
+            pcm_bytes,
+            asr_call_label.provider,
+            asr_call_label.model,
+            retranscribe_ms
         );
         return Err("historyRetranscribeNoSpeech".into());
     }
-    let retranscribe_ms = retranscribe_started.elapsed().as_millis() as u64;
 
     let updated_entry = if entry.can_apply_retranscription() {
         Some(
@@ -86,6 +157,9 @@ pub(super) async fn retranscribe_recording_with_path(
     Ok(HistoryRetranscriptionResult {
         text,
         updated_entry,
+        asr_provider: asr_call_label.provider,
+        asr_model: asr_call_label.model,
+        asr_ms: retranscribe_ms,
     })
 }
 

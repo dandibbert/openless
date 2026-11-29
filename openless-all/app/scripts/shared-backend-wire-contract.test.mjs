@@ -591,7 +591,7 @@ assert.match(
 );
 assert.match(
   historyCommand,
-  /pub async fn retranscribe_recording\([^]*?let path = existing_recording_path\(&session_id\)\?;\s*let _lease = crate::persistence::acquire_recording_archive_lease\(&path\);\s*retranscription::retranscribe_recording_with_path\(&core, session_id, \|_\| Ok\(path\)\)\.await/,
+  /pub async fn retranscribe_recording\([^]*?let path = existing_recording_path\(&session_id\)\?;\s*let _lease = crate::persistence::acquire_recording_archive_lease\(&path\);\s*retranscription::retranscribe_recording_with_options_and_path\(\s*&core,\s*session_id,\s*channel_id,\s*audio_optimization,\s*\|_\| Ok\(path\),\s*\)\s*\.await/,
   'the registered history command must resolve and lease the recording before forwarding Core and its path',
 );
 assert.match(
@@ -806,7 +806,10 @@ assert.match(
   'absolute restore and journal rollback must install the target style binding',
 );
 assert.match(coordinatorHotkeys, /handle_skip_auto_style_hotkey\(&inner, context\.session_id\)/);
-assert.match(styleCommand, /set_capsule_picker_menu_impl\(window, coord, session_id, open, true, request_id, menu_id\)/);
+assert.match(
+  styleCommand,
+  /set_capsule_picker_menu_impl\(window, coord, session_id, open, true, request_id, menu_id\)/,
+);
 assert.match(
   styleCommand,
   /set_capsule_picker_menu_impl\(window, coord, session_id, open, false, None, None\)/,
