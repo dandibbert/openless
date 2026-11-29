@@ -31,6 +31,10 @@ export function ExpandingSearch({
       ref={inputRef}
       className="ol-field-control ol-search-field"
       type="text"
+      autoComplete="off"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
       value={value}
       placeholder={placeholder}
       aria-label={label}

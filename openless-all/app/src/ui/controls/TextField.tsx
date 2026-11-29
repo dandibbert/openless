@@ -62,7 +62,16 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       {type === 'password' ? (
         <SecretControl {...props} ref={ref} visibilityLabel={visibilityLabel} />
       ) : (
-        <input {...props} ref={ref} type={type} className="ol-field-control" />
+        <input
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          {...props}
+          ref={ref}
+          type={type}
+          className="ol-field-control"
+        />
       )}
       {searchAction}
     </FieldFrame>
