@@ -70,6 +70,7 @@ export function HistoryDetail({
     onCopy,
     onExportAudio,
     onShareAudio,
+    onRetranscribe,
     onDelete,
     onChooseExportDirectory,
     onResetExportDirectory,
@@ -138,7 +139,8 @@ export function HistoryDetail({
           onPlay={() => setPlaybackRequest((request) => request + 1)}
           onExport={() => void onExportAudio()}
           onShare={() => void onShareAudio()}
-          onRetranscribe={() => setRetranscribeOpen(true)}
+          onRetranscribe={() => void onRetranscribe()}
+          onOpenRetranscribeOptions={() => setRetranscribeOpen(true)}
           onDelete={onDelete}
           onRepolish={() => setRepolishOpen(true)}
           onChooseSaveDirectory={() => void onChooseExportDirectory()}

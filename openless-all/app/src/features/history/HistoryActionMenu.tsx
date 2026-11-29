@@ -18,6 +18,7 @@ interface HistoryActionMenuProps {
   onExport: () => void;
   onShare: () => void;
   onRetranscribe: () => void;
+  onOpenRetranscribeOptions?: () => void;
   onDelete: () => void | Promise<void>;
   onRepolish: () => void;
   onChooseSaveDirectory: () => void;
@@ -37,6 +38,7 @@ export function HistoryActionMenu({
   onExport,
   onShare,
   onRetranscribe,
+  onOpenRetranscribeOptions,
   onDelete,
   onRepolish,
   onChooseSaveDirectory,
@@ -106,12 +108,24 @@ export function HistoryActionMenu({
               </>
             )}
             {canRetranscribe && (
-              <HistoryActionMenuItem
-                icon="refresh"
-                label={retranscribing ? t('history.retranscribing') : t('history.retranscribe')}
-                disabled={retranscribing}
-                onClick={() => run(onRetranscribe)}
-              />
+              <>
+                <HistoryActionMenuItem
+                  icon="refresh"
+                  label={retranscribing ? t('history.retranscribing') : t('history.retranscribe')}
+                  disabled={retranscribing}
+                  onClick={() => run(onRetranscribe)}
+                />
+                {onOpenRetranscribeOptions && (
+                  <HistoryActionMenuItem
+                    icon="settings"
+                    label={t(
+                      'history.retranscribePanel.quickOpen',
+                      'Switch model / optimize audio to retranscribe',
+                    )}
+                    onClick={() => run(onOpenRetranscribeOptions)}
+                  />
+                )}
+              </>
             )}
             <HistoryActionMenuItem
               icon="sparkle"
