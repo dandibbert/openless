@@ -2,15 +2,29 @@ import { motion } from 'framer-motion';
 import { collectCapsuleInputRegions } from '../../lib/capsuleInputRegions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getRuntimeOS, isTauriHost, type OS } from '../../runtime/environment';
+import {
+  getRuntimeEnvironment,
+  isDesktopOS,
+  isNativeDesktopHost,
+  supportsCapsuleInputRegions,
+  type OS,
+} from '../../runtime/environment';
 import { createCapsuleRegionPublisher } from '../../runtime/windows/capsuleInput';
 import { warmUpSiriShaders } from './SiriGL';
 import { useReducedMotion } from '../../lib/motion';
 import { VoiceOrbStage } from './VoiceOrbStage';
 import { DEFAULT_CAPSULE_EXIT_MS, OpenLessPill } from './OpenLessCapsule';
+import { motionCurve, motionDuration } from '../../lib/motionTiming';
 import { CapsuleTranscriptRail, CapsuleTranslationBadge } from './LiveTranscriptPill';
 import { CapsulePickerMenu } from './capsulePickerMenu';
 import { CapsuleStyleBadge } from './CapsuleStyleBadge';
+import { CapsuleReferenceBadge } from './CapsuleReferenceBadge';
+import {
+  REFERENCE_NOTICE_MS,
+  referenceBadgeView,
+  updateReferenceBadge,
+  type ReferenceBadgeState,
+} from './referenceBadgeView';
 import {
   projectCapsuleOutputStyle,
   sameCapsuleOutputStyle,
@@ -57,13 +71,12 @@ import {
 // static <style> element on every render.
 const CAPSULE_KEYFRAMES = `
   @keyframes capsule-in {
-    from { opacity: 0; transform: scale(.46) translateY(18px); }
-    70%  { opacity: 1; transform: scale(1.035) translateY(-1px); }
-    to   { opacity: 1; transform: scale(1)    translateY(0); }
+    from { opacity: 0; transform: translate3d(0, -3px, 0) scale(0.96); }
+    to   { opacity: 1; transform: none; }
   }
   @keyframes capsule-out {
-    from { opacity: 1; transform: scale(1)   translateY(0); }
-    to   { opacity: 0; transform: scale(.46) translateY(18px); }
+    from { opacity: 1; transform: none; }
+    to   { opacity: 0; transform: translate3d(0, -3px, 0) scale(0.96); }
   }
   /* Thinking dots (fluid dots) entrance: pure fade-in that catches the light orb —
      the dots' own "spread from center" motion is driven by the shader's uGather,
@@ -267,7 +280,7 @@ function ClassicCapsule({
 // Must stay in sync with the @keyframes capsule-out duration — otherwise the timer
 // unmounts before the animation ends and the user sees it cut off mid-flight. Both
 // The spectral renderer exits in 520ms; the default capsule contracts in 180ms.
-const EXIT_ANIM_MS_SIRI = 520;
+const EXIT_ANIM_MS_SIRI = motionDuration.exitMd;
 const EXIT_ANIM_MS_CLASSIC = DEFAULT_CAPSULE_EXIT_MS;
 
 // Average capsule warm→ready duration (ms), driving the predicted pace of the entry
@@ -305,7 +318,7 @@ const INSERT_DEMO_CHUNKS = [
 const INSERT_DEMO_GAPS_MS = [420, 560, 640, 540, 280];
 
 function getPreviewCapsulePayload() {
-  if (isTauriHost() || typeof window === 'undefined') {
+  if (isNativeDesktopHost() || typeof window === 'undefined') {
     return {
       state: 'idle' as CapsuleState,
       level: 0,
@@ -343,8 +356,11 @@ interface CapsuleProps {
 
 export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
   const { t } = useTranslation();
-  const os = forcedOs ?? getRuntimeOS();
-  const isTauri = isTauriHost();
+  const environment = getRuntimeEnvironment();
+  const os = forcedOs ?? environment.os;
+  const canShowReferences = !environment.isMobile && isDesktopOS(os);
+  const isTauri = isNativeDesktopHost();
+  const publishNativeInputRegions = isTauri && supportsCapsuleInputRegions(os);
   const [publishInputRegions] = useState(createCapsuleRegionPublisher);
   const [pickerController] = useState(() => new CapsulePickerMenu());
   const preview = useMemo(() => getPreviewCapsulePayload(), []);
@@ -352,6 +368,8 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
   const metrics = getCapsulePillMetrics(os);
   const [state, setState] = useState<CapsuleState>(preview.state);
   const [displayedSession, setDisplayedSession] = useState<string>();
+  const [referenceBadge, setReferenceBadge] = useState<ReferenceBadgeState | null>(null);
+  const [, setReferenceNoticeExpiry] = useState(0);
   const [level, setLevel] = useState<number>(preview.level);
   const [message, setMessage] = useState<string | undefined>(preview.message);
   const [localAsrText, setLocalAsrText] = useState(() =>
@@ -482,6 +500,10 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
         }
         setState(p.state);
         setDisplayedSession(p.sessionId ?? undefined);
+        if ((p.referenceCount !== undefined || p.referenceNotice !== undefined) && canShowReferences) {
+          const now = performance.now();
+          setReferenceBadge((current) => updateReferenceBadge(current, p, now));
+        }
         setLevel(p.level ?? 0);
         setMessage(p.message ?? undefined);
         const previous = capsuleStateRef.current;
@@ -608,7 +630,7 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
       cancelled = true;
       events.dispose();
     };
-  }, []);
+  }, [canShowReferences]);
 
   // Subscribe before reading preferences, covering both the first load of a hidden
   // window and a live restyle mid-session.
@@ -762,11 +784,30 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
     !leaving &&
     translation &&
     (!isClassic || ['recording', 'transcribing', 'polishing'].includes(renderedState));
+  const referenceNoticeUntil = referenceBadge?.notice
+    ? referenceBadge.noticeSince + REFERENCE_NOTICE_MS
+    : undefined;
+  useEffect(() => {
+    if (referenceNoticeUntil === undefined) return;
+    const remaining = referenceNoticeUntil - performance.now();
+    const timer = window.setTimeout(
+      () => setReferenceNoticeExpiry(referenceNoticeUntil),
+      Math.max(0, Math.ceil(remaining)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [referenceNoticeUntil]);
+  const referenceView =
+    !leaving &&
+    (state === 'recording' || state === 'transcribing' || state === 'polishing') &&
+    canShowReferences &&
+    referenceBadge?.sessionId === displayedSession
+      ? referenceBadgeView(referenceBadge, performance.now())
+      : null;
   const badgeOffset = isClassic
     ? getClassicCapsuleGeometry(
         os,
         transcriptVisible || (!splitTranscriptRail && showLiveTranscript),
-        translating || Boolean(outputStyle),
+        translating || Boolean(outputStyle) || referenceView !== null,
         !splitTranscriptRail,
       ).badgeBottomOffset
     : badgeBottom;
@@ -783,7 +824,7 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
   }, [transcriptVisible]);
 
   useEffect(() => {
-    if (!isTauri || os !== 'mac') return;
+    if (!publishNativeInputRegions) return;
     let stopped = false;
     let frame = 0;
     let last = '';
@@ -846,16 +887,23 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
       window.removeEventListener('resize', schedule);
       document.removeEventListener('animationend', onSatelliteAnimationEnd, true);
     };
-  }, [isTauri, os, state, leaving, insertFallback, suggestions.length, publishInputRegions]);
+  }, [
+    publishNativeInputRegions,
+    state,
+    leaving,
+    insertFallback,
+    suggestions.length,
+    publishInputRegions,
+  ]);
 
   useEffect(() => {
-    if (!isTauri || os !== 'mac') return;
+    if (!publishNativeInputRegions) return;
     return () => {
       void publishInputRegions([]).catch((error) =>
         console.warn('[capsule] input region cleanup failed', error),
       );
     };
-  }, [isTauri, os, publishInputRegions]);
+  }, [publishNativeInputRegions, publishInputRegions]);
 
   // Transcript rail visibility is owned by the primary capsule.
   useEffect(() => {
@@ -937,15 +985,15 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
         background: preview.insertDemo
           ? 'radial-gradient(ellipse at 50% 35%, #4d9a4a 0%, #1a4a22 42%, #0e2414 100%)'
           : 'transparent',
-        animation: reducedMotion
-          ? 'none'
-          : isClassic
+        animation: isClassic
             ? 'none'
+            : reducedMotion
+              ? leaving
+                ? 'ol-opacity-out var(--duration-reduced) var(--ease-in) forwards'
+                : 'ol-opacity-in var(--duration-reduced) var(--ease-out) both'
             : leaving
-              ? `capsule-out ${exitMs}ms cubic-bezier(.55,.06,.68,.19) forwards`
-              : // The .68s entry got "delay after keypress" feedback: cut to .38s with the
-                // curve keeping a slight bounce, so the orb appears almost immediately.
-                'capsule-in .38s cubic-bezier(.3,1.2,.4,1) both',
+              ? `capsule-out var(--ol-m-toolbar-exit, ${exitMs}ms) var(--ease-in) forwards`
+              : 'capsule-in var(--ol-m-toolbar-transform, 220ms) var(--ease-spring-soft) both',
         transformOrigin: 'center',
         willChange: isClassic ? 'auto' : 'transform, opacity',
       }}
@@ -978,10 +1026,11 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
         <motion.div
           className="ol-capsule-status-lane"
           data-with-style={Boolean(outputStyle)}
+          data-with-references={referenceView !== null}
           data-translating={translating}
           initial={false}
           animate={{ bottom: badgeOffset }}
-          transition={{ duration: reducedMotion || !isClassic ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: reducedMotion || !isClassic ? 0 : motionDuration.sm / 1000, ease: motionCurve.move }}
         >
           {isClassic ? (
             <CapsuleTranslationBadge
@@ -1001,6 +1050,9 @@ export function Capsule({ os: forcedOs }: CapsuleProps = {}) {
             pickerEnabled={stylePickerEnabled && !leaving}
             captureSessionId={state === 'recording' ? displayedSession : undefined}
           />
+          {canShowReferences && referenceBadge && (
+            <CapsuleReferenceBadge view={referenceView} reducedMotion={reducedMotion} />
+          )}
         </motion.div>
       )}
       {!renderedSelectionPolish &&

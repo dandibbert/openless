@@ -21,6 +21,8 @@ export const es: typeof zhCN = {
   experimentalAsr,
   askEntrySettings,
   uiRefinement,
+  voiceEditLinuxArm: 'Editar selección',
+  voiceEditLinuxHint: 'En los próximos 30 segundos, cambia a la app de destino, selecciona texto y pulsa el atajo para pulir la selección.',
   voiceEdit: {
     title: 'Sesión de edición por voz',
     description:
@@ -179,6 +181,12 @@ export const es: typeof zhCN = {
     deviceReview:
       'Después de restaurar, revisa {{count}} ajustes del dispositivo: atajos, rutas de modelos, micrófonos y permisos del sistema.',
     restoreMode: 'Modo de restauración',
+    keepLocal: 'Conservar datos locales y subir copia cifrada a la nube',
+    keepLocalHint:
+      'Mantiene los datos de este dispositivo, los cifra para reemplazar la nube y conserva los atajos de otras plataformas.',
+    latestTag: 'Más reciente',
+    platformKeysPreserved:
+      'Los atajos y botones propios de esta plataforma se conservan automáticamente.',
     merge: 'Combinar y resolver conflictos',
     replace: 'Reemplazar datos locales sincronizados por los de la nube',
     replaceWarning:
@@ -321,6 +329,8 @@ export const es: typeof zhCN = {
     tagline: 'Habla con naturalidad, escribe con precisión',
   },
   common: {
+    // 尚未在 Linux 上实现的功能：整块置灰并标注，避免假开关。
+    comingSoon: 'Próximamente',
     loading: 'Cargando…',
     retry: 'Reintentar',
     settingsLoadFailed: 'No se pudieron cargar los ajustes',
@@ -348,6 +358,11 @@ export const es: typeof zhCN = {
     durationMinutes: '{{value}}min',
   },
   capsule: {
+    references: 'Adjuntos',
+    referenceNotice: {
+      tooLarge: 'Elemento demasiado grande',
+      captureFailed: 'No se capturó el elemento',
+    },
     emptyTranscript: 'Vacío · Sin voz',
     transcribing: 'Transcribiendo',
     asking: 'Pregunta lo que quieras',
@@ -427,7 +442,7 @@ export const es: typeof zhCN = {
     selectionPreview: 'A partir del texto seleccionado:',
     emptyTitle: '¿En qué puedo ayudarte?',
     emptyDesc:
-      'Selecciona un texto para preguntar sobre él o escribe tu pregunta abajo. Las respuestas aparecerán aquí y podrás seguir preguntando.',
+      'Selecciona un texto para preguntar sobre él o escribe tu pregunta abajo. Las respuestas aparecerán aquí y podrás shostr preguntando.',
     recordingHint: 'Grabando… pulsa {{recordHotkey}} de nuevo para enviar',
     mobileRecordLabel: 'botón de grabación',
     mobileRecordStart: 'Iniciar grabación',
@@ -687,6 +702,8 @@ export const es: typeof zhCN = {
     actions: {
       refresh: 'Reintentar',
       services: 'IA y modelos',
+      // Linux 宿主不提供本地模型，副标题不再提它。
+      servicesNoLocalModels: 'Elige los servicios de voz y texto; gestiona los canales y el proxy de red.',
       general: 'General',
       shortcuts: 'Atajos',
       privacy: 'Permisos y datos',
@@ -763,7 +780,7 @@ export const es: typeof zhCN = {
       last30Days: 'Últimos 30 días',
       dailyAverage: '{{value}} / día',
       minutes: '{{value}} min',
-      hoursMinutes: '{{hours}} h {{minutes}} min',
+      hoursMinutes: '{{hours}}\u00a0h {{minutes}}\u00a0min',
     },
     metricName: {
       ariaLabel: 'Métrica',
@@ -793,6 +810,10 @@ export const es: typeof zhCN = {
     },
   },
   history: {
+    selectionPolish: 'Pulir selección',
+    selectionPolishStyle: 'Pulir selección: {{style}}',
+    selectionVoiceEdit: 'Edición por voz de la selección',
+    voiceEdit: 'Edición por voz',
     exportError: 'No se pudo exportar la grabación. Inténtalo de nuevo.',
     kicker: 'HISTORIAL',
     title: 'Historial',
@@ -821,10 +842,13 @@ export const es: typeof zhCN = {
     defaultSaveDirectory: 'Elegir cada vez que exportes',
     saveDirectoryFailed: 'No se pudo actualizar la ubicación: {{err}}',
     retranscribe: 'Volver a transcribir',
+    retranscribeTab: 'Transcripción',
     retranscribing: 'Transcribiendo…',
     retranscribeFailed: 'No se pudo volver a transcribir: {{err}}',
     retranscribeErrors: {
       NoSpeech: 'El servicio no devolvió texto; se conserva la grabación original',
+      CaptureFiltered:
+        'El audio de entrada fue filtrado o silenciado antes de llegar al canal de reconocimiento; se conserva la grabación original',
       Missing: 'Falta la grabación original',
       InvalidAudio: 'La grabación está vacía o dañada',
       Permission: 'No se puede leer la grabación; revisa los permisos',
@@ -860,9 +884,24 @@ export const es: typeof zhCN = {
         dsp_enhance: 'Reducción de ruido y mejora de voz integradas',
       },
     },
+    failedStatus: {
+      recordingFailed: 'Grabación interrumpida',
+      emptyTranscript: 'No se reconoció voz',
+      transcribeFailed: 'Error de transcripción',
+      polishFailed: 'Error de procesamiento',
+      insertFailed: 'Error de inserción',
+    },
+    audioRetranscribeHint: 'Grabación original conservada. Puedes reproducirla o volver a transcribirla.',
+    audioPlayableHint: 'Grabación original conservada.',
+    audioUnavailableHint: 'No se conservó ninguna grabación utilizable; no se puede volver a transcribir.',
     showRaw: 'Mostrar transcripción original',
     hideRaw: 'Ocultar transcripción original',
     rawLabel: 'Original',
+    copiedContent: 'Contenido copiado',
+    copiedImageLabel: 'Imagen {{index}}',
+    deleteCopiedImage: 'Eliminar imagen',
+    confirmDeleteCopiedImage: '¿Eliminar «{{label}}»? Solo quedará el marcador numerado.',
+    previewCopiedImage: 'Ver {{label}}',
     copyOriginal: 'Copiar original',
     selectOriginals: 'Seleccionar originales',
     selectAllOriginals: 'Seleccionar todos los originales',
@@ -888,6 +927,7 @@ export const es: typeof zhCN = {
     backToList: 'Volver a la lista',
     repolish: {
       title: 'Volver a mejorar el texto',
+      pendingTab: 'Pendiente',
       hint: 'Vuelve a mejorar la transcripción de arriba. Los resultados solo se muestran durante esta visita y no modifican el registro. Si se eliminó el paquete original o el registro es anterior a los paquetes de estilos, se usará el estilo actual.',
       retry: 'Reintentar con el mismo estilo',
       retrying: 'Reintentando…',
@@ -1259,7 +1299,7 @@ export const es: typeof zhCN = {
       saveFailed: 'No se pudo actualizar el permiso para compartir el contexto del escritorio.',
     },
     title: 'Pregunta lo que quieras',
-    desc: 'Selecciona texto y pregunta por voz, con preguntas de seguimiento.',
+    desc: 'Selecciona texto y pregunta por voz, con preguntas de shostmiento.',
     shortcutSettings: 'Ajustes de atajos',
     guide: {
       openTitle: 'Abre el panel',
@@ -1316,6 +1356,11 @@ export const es: typeof zhCN = {
       phoneTitle: 'Teléfono y entrada remota',
       phoneDesc: 'Conecta un teléfono u otro dispositivo para la entrada remota.',
     },
+    dictationReferences: {
+      enabledLabel: 'Insertar adjuntos al dictar',
+      enabledDesc:
+        'Recoge material del portapapeles al grabar. El texto se comparte con el modelo de redacción, que elige la posición según el significado y el momento de captura.',
+    },
     advancedPages: {
       polishStrategyTitle: 'Estrategia de mejora',
       webSearch: 'Configure Q&A web search, free search and search APIs.',
@@ -1323,6 +1368,7 @@ export const es: typeof zhCN = {
       liveInputTitle: 'Inserción de texto',
       experiments: 'Configura funciones experimentales y extensiones.',
       voiceEnhancementTitle: 'Mejora de voz y supresión de reproducción',
+      dictationReferencesTitle: 'Adjuntos del dictado',
       cursorContextTitle: 'Percepción',
       startupDiagnosticsTitle: 'Diagnóstico de inicio',
       cursorContextHint: 'Activado de forma predeterminada.',
@@ -1342,6 +1388,13 @@ export const es: typeof zhCN = {
       title: 'Asistente de selección',
       hint: 'Selecciona texto y usa un solo atajo: mejora el texto si la edición por voz está desactivada; si está activada, mantén pulsado y habla, y luego elige Preguntar o Editar.',
       polishHotkey: 'Atajo del asistente de selección',
+      // 选区助手：语音编辑与预览确认在 Linux 上还没做，先标注清楚。
+      voiceEditComingSoonDesc:
+        'La ventana de edición por voz aún no está disponible en Linux. Cuando llegue, podrás mantener el atajo, dictar una instrucción y el modelo reescribirá la selección.',
+      polishDeliveryComingSoonDesc:
+        'Por ahora Linux sustituye la selección directamente (la vista previa necesita una interfaz de confirmación, en curso).',
+      previewConfirmComingSoonHint:
+        'La vista previa con confirmación aún no está disponible en Linux: no hay interfaz de confirmación, así que el resultado se sustituye directamente.',
       polishHotkeyDesc:
         'Mejora el texto directamente sin edición por voz; con ella activada, mantén pulsado para hablar. La grabación sigue los ajustes generales.',
       polishDelivery: 'Tratamiento del resultado',
@@ -1397,6 +1450,12 @@ export const es: typeof zhCN = {
       exclamationsLess: 'Menos signos de exclamación',
       terminalPunctuationMore: 'Usar puntuación final',
       terminalPunctuationLess: 'Reducir la puntuación final',
+      listUsageMore: 'Preferir listas',
+      listUsageLess: 'Preferir líneas sin viñetas',
+      courteousToneMore: 'Preferir saludos corteses',
+      courteousToneLess: 'Preferir saludos informales',
+      conciseWordingMore: 'Preferir frases concisas',
+      conciseWordingLess: 'Preferir frases más completas',
 
       title: 'Hábitos de expresión',
       enabled: 'Aprender hábitos de expresión',
@@ -1486,7 +1545,7 @@ export const es: typeof zhCN = {
       modeAuto: 'Automático',
       silenceAutoStopLabel: 'Detener tras un silencio',
       silenceAutoStopDesc:
-        'Solo en modo Alternar. Después de detectar voz, detiene y envía la grabación cuando el silencio dura el tiempo elegido. Desactivado de forma predeterminada; puedes seguir pulsando el atajo o Esc.',
+        'Solo en modo Alternar. Después de detectar voz, detiene y envía la grabación cuando el silencio dura el tiempo elegido. Desactivado de forma predeterminada; puedes shostr pulsando el atajo o Esc.',
       silenceAutoStopSecondsLabel: 'Duración del silencio',
       silenceAutoStopSecondsValue: '{{value}}s',
       migrationNoticeTitle: 'El modo de grabación predeterminado ahora es Alternar',
@@ -1503,6 +1562,9 @@ export const es: typeof zhCN = {
       microphoneDialogTitle: 'Micrófono',
       microphoneDialogDesc: 'Elige un micrófono que pueda captar tu voz.',
       microphoneMonitorError: 'No se pudo supervisar el nivel de entrada: {{message}}',
+      macosVoiceIsolationTitle:
+        'Aislamiento de voz de macOS está activo y puede filtrar la voz; cambia al modo Estándar',
+      macosVoiceIsolationAction: 'Cambiar modo de micrófono',
       capsuleLabel: 'Cápsula de grabación',
       capsuleDesc: 'Muestra una cápsula en la parte inferior de la pantalla mientras grabas.',
       capsuleTranscriptLabel: 'Mostrar transcripción en directo',
@@ -1526,6 +1588,7 @@ export const es: typeof zhCN = {
       stableTranscriptionDesc:
         'Al activarlo, ASR se conecta solo después de detener la grabación y recibe el audio completo. El resultado tarda más, pero la captura no se ve afectada por retrasos de conexión ni por inestabilidad de red durante la grabación.',
       lowLatencyDictationLabel: 'Captura de baja latencia',
+      linuxEarlyCaptureDesc: 'Abre el micrófono al pulsar el atajo. Hasta que comienza la grabación, el audio se guarda solo en memoria y se descarta si cancelas. El micrófono permanece apagado en reposo.',
       lowLatencyDictationDesc:
         'Mantén preparado el flujo del micrófono y conserva hasta 500 ms en memoria para reducir la pérdida de voz justo después del atajo. El audio no se guarda ni se sube antes de confirmar la grabación; consume más energía y mantiene activo el indicador del micrófono.',
       dsp: {
@@ -1598,6 +1661,9 @@ export const es: typeof zhCN = {
       recognitionGroupTitle: 'Supervisión y avisos',
       feedbackGroupTitle: 'Supervisión y avisos',
       insertGroupTitle: 'Inserción y portapapeles',
+      insertAtCurrentCursorLabel: 'No comprobar el campo de texto original',
+      insertAtCurrentCursorDesc:
+        'Al activarlo, el texto se inserta donde esté el cursor al terminar la grabación.',
       restoreClipboardLabel: 'Restaurar el portapapeles tras insertar',
       restoreClipboardDesc:
         'Restaura el contenido original del portapapeles después de pegar correctamente (solo Windows / Linux).',
@@ -1715,6 +1781,8 @@ export const es: typeof zhCN = {
       startMinimizedLabel: 'Iniciar minimizado (sin ventana principal)',
       startMinimizedDesc:
         'Al iniciar, solo se muestra la barra de menús o la bandeja del sistema, nunca la ventana principal.',
+      startMinimizedDescLinux:
+        'Solo afecta al inicio de sesión: el arranque automático queda en segundo plano, pero abrir la app manualmente sigue mostrando la ventana principal.',
       autoUpdateCheckLabel: 'Buscar actualizaciones automáticamente',
       autoUpdateCheckDesc: 'Busca actualizaciones al iniciar y cada 60 minutos.',
       marketplaceGroupTitle: 'Catálogo de paquetes de estilos',
@@ -1749,7 +1817,7 @@ export const es: typeof zhCN = {
       failureKeepsEnabled:
         'Un fallo no desactiva este servicio. Las solicitudes siguen usando el primer servicio activado y no cambian solas al siguiente.',
       reverify: 'Comprobar de nuevo',
-      elapsed: 'Duración: {{ms}} ms',
+      elapsed: 'Duración: {{ms}}\u00a0ms',
       staleResult: 'El resultado tiene más de 24 horas',
       connectionTitle: 'Conexión al servicio',
       modelTitle: 'Ajustes del modelo',
@@ -2141,6 +2209,12 @@ export const es: typeof zhCN = {
       hotkeyStarting: 'Instalando…',
       hotkeyFailed: 'El detector falló',
       windowsImeLabel: 'Motor del método de entrada de Windows',
+      // Linux 的「输入法后端」是 fcitx5 插件，不是 Windows TSF。
+      imeBackendLabel: 'Backend del método de entrada',
+      imeBackendChecking: 'Comprobando…',
+      imeBackendReady: 'Listo (complemento fcitx5 cargado)',
+      imeBackendDaemonDown: 'fcitx5 no está en ejecución (arranca al iniciar sesión)',
+      imeBackendPluginMissing: 'Falta el complemento: reinstala OpenLess',
       windowsImeDesc:
         'Inserta el texto dictado mediante el servicio de texto TSF de OpenLess, que permanece activo junto a tu método de entrada, para evitar las limitaciones del portapapeles.',
       windowsImeInstalled: 'Instalado',
@@ -2351,12 +2425,16 @@ export const es: typeof zhCN = {
       macosCompositionInputDesc:
         'Muestra el reconocimiento en el campo original y después lo sustituye por el texto corregido o traducido. Requiere permiso de Accesibilidad y un editor compatible. Mover el cursor o editar el texto detiene la sustitución.',
       windowsCompositionInputLabel: 'Mostrar la transcripción en vivo en el campo',
+      liveInputComingSoonDesc:
+        'La composición en vivo (el texto aparece en el campo mientras hablas) se está implementando en Linux. Cuando esté listo, aquí aparecerá el equivalente al interruptor de composición de Windows.',
       windowsCompositionInputDesc:
         'Mientras hablas, el texto reconocido aparece subrayado en el campo y se reemplaza por el resultado final al terminar. Requiere el componente de entrada TSF de OpenLess y una aplicación compatible con TSF.',
       streamingInsertSaveClipboardLabel: 'Copiar al portapapeles',
       streamingInsertSaveClipboardHint:
         'Después de insertar correctamente, copia el texto final al portapapeles para poder pegarlo otra vez con Cmd+V. Desactivado: no se modifica el portapapeles.',
       localAsrTitle: 'Modelos ASR locales (experimental)',
+      localAsrComingSoonDesc:
+        'El reconocimiento de voz local (sherpa-onnx / Whisper) está en la hoja de ruta de Linux: se está integrando la descarga de modelos y el motor de inferencia. Cuando esté listo podrás elegir un modelo y transcribir sin conexión aquí mismo.',
       localAsrDesc:
         'Sustituye el ASR en la nube por inferencia en el dispositivo. Para uso sin conexión o con datos sensibles.',
       localAsrWarningShort:
@@ -2387,8 +2465,8 @@ export const es: typeof zhCN = {
       title: 'Idioma de la interfaz',
       desc: 'Cambia el idioma de la interfaz. Se aplica de inmediato y se conserva al volver a iniciar la aplicación.',
       label: 'Idioma',
-      labelDesc: 'Elige «Seguir al sistema» para usar el idioma del sistema operativo al iniciar.',
-      followSystem: 'Seguir al sistema',
+      labelDesc: 'Elige «Shostr al sistema» para usar el idioma del sistema operativo al iniciar.',
+      followSystem: 'Shostr al sistema',
       zh: '简体中文',
       zhTW: '繁體中文',
       en: 'English',
@@ -2410,7 +2488,7 @@ export const es: typeof zhCN = {
       conservativeLayoutLabel: 'Diseño conservador',
       conservativeLayoutDesc:
         'Las páginas de ajustes y funciones usan una columna a todo el ancho para reducir los desbordamientos. No afecta a la página de inicio ni a las barras superior e inferior.',
-      system: 'Seguir al sistema',
+      system: 'Shostr al sistema',
       light: 'Claro',
       dark: 'Oscuro',
     },
@@ -2418,7 +2496,7 @@ export const es: typeof zhCN = {
       title: 'Entrada remota',
       enableLabel: 'Activar entrada remota',
       enableDesc:
-        'Graba desde el navegador de un móvil o tableta en tu red local. El texto se escribirá donde esté el cursor del ordenador. Requiere HTTPS; confía en el certificado en la primera visita.',
+        'Graba desde el navegador del móvil o tableta; el texto se escribe en el cursor del ordenador.',
       portLabel: 'Puerto',
       defaultModeLabel: 'Modo de grabación predeterminado',
       modeToggle: 'Pulsar para alternar',
@@ -2430,19 +2508,17 @@ export const es: typeof zhCN = {
       startError: 'No se pudo iniciar el servicio de entrada remota: {{reason}}',
       securityHint:
         'Solo es accesible desde la misma red local y requiere el código de vinculación. Desactívalo cuando no lo uses.',
-      certHint:
-        'Verifica la huella del certificado raíz antes de confiar en él por primera vez. Las versiones anteriores requieren una configuración única; después la confianza se mantiene al reiniciar o cambiar de IP.',
+      certHint: 'Verifica la huella del certificado antes de confiar en él la primera vez.',
       certFingerprintLabel: 'SHA-256 de la CA raíz de este ordenador',
       certFingerprintCopy: 'Copiar huella completa',
       certFingerprintCopied: 'Huella copiada',
       certFingerprintUnavailable:
         'La huella completa no está disponible. No instales ni confíes en un certificado descargado.',
       certVerifyHint:
-        'Antes de activar la confianza completa, busca el SHA-256 en los detalles del certificado del sistema del teléfono y compara los 64 caracteres con este valor (ignora espacios y dos puntos). Una página web, el nombre del perfil o un identificador no prueban la identidad. Si la huella difiere o no se puede ver completa, detente y elimina el perfil descargado o instalado.',
-      certProfileHint:
-        'Debe haber exactamente un certificado raíz. No instales un perfil con certificados adicionales, VPN o ajustes de gestión de dispositivos.',
+        'Compara el SHA-256 de los detalles del certificado del móvil con los 64 caracteres de arriba antes de confiar. Si no coincide o no se ve completo, detente y elimina el certificado.',
+      certProfileHint: 'El perfil debe contener solo este certificado raíz.',
       certTrustWarning:
-        'La descarga inicial del certificado no puede verificar la identidad del ordenador: un dispositivo malicioso en la red local podría sustituir el certificado raíz en un ataque de intermediario. Instálalo solo en una red doméstica o privada de confianza, nunca en redes públicas o compartidas. La CA raíz puede emitir certificados y su clave privada permanece en este ordenador; elimínalo del teléfono cuando dejes de usarlo.',
+        'Instálalo solo en una red privada de confianza y elimínalo del móvil cuando ya no lo uses.',
       certSetupLink: 'Copiar enlace del certificado para iPhone',
       waitingStart:
         'El servicio aún no está en ejecución. Desactiva el interruptor y vuelve a activarlo; no reinicies la aplicación.',
@@ -2706,6 +2782,11 @@ export const es: typeof zhCN = {
     },
   },
   localAsr: {
+    sherpaEngineTitle: 'Motor de inferencia local',
+    sherpaEnginePreparing: 'Preparando…',
+    sherpaEngineVerifying: 'Verificando la descarga…',
+    sherpaEngineExtracting: 'Extrayendo bibliotecas…',
+    sherpaEngineReady: 'Listo',
     kicker: 'ASR LOCAL',
     title: 'Modelos',
     desc: 'Administra los modelos de reconocimiento de voz del dispositivo.',

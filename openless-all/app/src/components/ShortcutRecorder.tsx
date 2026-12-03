@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { isLinuxHost } from '../runtime/environment';
 import { usePopupViewport } from '../ui/layout/AppViewport';
 
 import { Icon } from './Icon';
@@ -20,6 +21,10 @@ import { KbdGroup } from './Kbd';
 import { setShortcutRecordingActive, validateShortcutBinding } from '../lib/ipc';
 import type { ShortcutBinding } from '../lib/types';
 import { isImeCompositionEvent } from '../lib/imeKeyboard';
+import { Button } from '../ui/controls/Button';
+import { Tooltip } from '../ui/overlays/Tooltip';
+
+let captureQueue: Promise<void> = Promise.resolve();
 
 export function ShortcutRecorder({
   value,
@@ -63,6 +68,10 @@ export function ShortcutRecorder({
   const pendingTimer = useRef<number | null>(null);
   const pressedCodes = useRef<Set<string>>(new Set());
   const saving = useRef(false);
+  const [nativeReady, setNativeReady] = useState(false);
+  const linux = isLinuxHost();
+  const linuxDraft = useRef<ShortcutBinding | null>(null);
+  const linuxKeys = useRef(new Set<string>());
   const recordingRef = useRef<HTMLDivElement>(null);
 
   const clearPressedCodes = () => {
@@ -80,6 +89,8 @@ export function ShortcutRecorder({
   const resetRecordingState = () => {
     clearPendingModifier();
     clearPressedCodes();
+    linuxDraft.current = null;
+    linuxKeys.current.clear();
   };
 
   useEffect(
@@ -121,24 +132,41 @@ export function ShortcutRecorder({
     if (!recording) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    const owner = linux ? crypto.randomUUID() : undefined;
+    let aliveTimer: number | undefined;
+    // Serialize begin/renew/end even across StrictMode cleanup. A late close is
+    // scoped to its own owner and cannot release another component's capture.
+    const setCapture = (active: boolean) => {
+      const op = captureQueue.then(() => setShortcutRecordingActive(active, owner));
+      captureQueue = op.catch(() => {});
+      return op;
+    };
+    const abortCapture = (reason: unknown) => {
+      if (cancelled) return;
+      setError(formatShortcutSaveError(reason, 'Could not capture shortcut'));
+      setRecording(false);
+      resetRecordingState();
+    };
     void (async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const handle = await listen('fn-shortcut-pressed', () => {
-          if (cancelled) return;
-          void finishRef.current({ primary: 'Fn', modifiers: [] });
-        });
-        if (cancelled) handle();
-        else unlisten = handle;
-      } catch (error) {
-        console.warn('[shortcut] fn-shortcut-pressed listener failed', error);
+      if (!linux) {
+        try {
+          const { listen } = await import('@tauri-apps/api/event');
+          const handle = await listen('fn-shortcut-pressed', () => {
+            if (!cancelled) void finishRef.current({ primary: 'Fn', modifiers: [] });
+          });
+          if (cancelled) handle(); else unlisten = handle;
+        } catch (error) { console.warn('[shortcut] fn-shortcut-pressed listener failed', error); }
       }
       if (cancelled) return;
       try {
-        await setShortcutRecordingActive(true);
-        if (cancelled) await setShortcutRecordingActive(false);
+        await setCapture(true);
+        if (!cancelled && linux) {
+          setNativeReady(true);
+          aliveTimer = window.setInterval(() => { void setCapture(true).catch(abortCapture); }, 10_000);
+        }
       } catch (error) {
-        console.warn('[shortcut] recording state sync failed', error);
+        if (linux) abortCapture(error);
+        else console.warn('[shortcut] recording state sync failed', error);
       }
     })();
     const onMouseDown = (e: MouseEvent) => {
@@ -150,20 +178,25 @@ export function ShortcutRecorder({
       clearPendingModifier();
       void finishRef.current(binding);
     };
+    const onBlur = () => { if (linux) { resetRecordingState(); setRecording(false); } };
+    window.addEventListener('blur', onBlur);
     window.addEventListener('mousedown', onMouseDown, true);
     return () => {
       cancelled = true;
       unlisten?.();
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('mousedown', onMouseDown, true);
-      void setShortcutRecordingActive(false);
+      window.clearInterval(aliveTimer);
+      void setCapture(false).catch((error) => console.warn('[shortcut] capture release failed', error));
     };
-  }, [recording, allowMouseButtons]);
+  }, [recording, allowMouseButtons, linux]);
 
   /** The displayed key is the single recording entry point. */
   const startRecording = () => {
     if (disabled || recording) return;
     setError(null);
     resetRecordingState();
+    setNativeReady(false);
     setRecording(true);
   };
 
@@ -175,6 +208,23 @@ export function ShortcutRecorder({
       setRecording(false);
       setError(null);
       resetRecordingState();
+      return;
+    }
+    if (linux) {
+      if (!nativeReady || e.repeat || !e.code) return;
+      linuxKeys.current.add(e.code);
+      if (isModifierKey(e.key)) {
+        pressedCodes.current.add(e.code);
+        if (!comboOnly && !linuxDraft.current) {
+          const primary = modifierPrimaryFromCode(e.code, e.key);
+          if (primary) linuxDraft.current = { primary, modifiers: [] };
+        }
+        const chord = chordModifiersFromPressedCodes(pressedCodes.current);
+        if (sideSpecificModifiers && chord.length >= 2) linuxDraft.current = { primary: MODIFIER_CHORD_PRIMARY, modifiers: chord };
+      } else {
+        const primary = primaryFromKeyboardEvent(e);
+        if (primary) linuxDraft.current = { primary, modifiers: modifiersFromPressedCodes(pressedCodes.current, sideSpecificModifiers) };
+      }
       return;
     }
     if (isModifierKey(e.key)) {
@@ -219,7 +269,19 @@ export function ShortcutRecorder({
   };
 
   const onKeyUp = (e: globalThis.KeyboardEvent) => {
-    if (!recording || disabled || !isModifierKey(e.key)) return;
+    if (!recording || disabled) return;
+    if (linux) {
+      if (!linuxKeys.current.delete(e.code)) return;
+      e.preventDefault(); e.stopPropagation();
+      pressedCodes.current.delete(e.code);
+      if (linuxKeys.current.size === 0 && linuxDraft.current) {
+        const binding = linuxDraft.current;
+        linuxDraft.current = null;
+        void finish(binding);
+      }
+      return;
+    }
+    if (!isModifierKey(e.key)) return;
     e.preventDefault();
     e.stopPropagation();
     pressedCodes.current.delete(e.code);
@@ -287,21 +349,6 @@ export function ShortcutRecorder({
     width: 'fit-content',
     maxWidth: '100%',
   };
-  const menuButtonStyle: CSSProperties = {
-    display: 'inline-grid',
-    placeItems: 'center',
-    fontSize: 12,
-    padding: '5px 12px',
-    border: '0.5px solid var(--ol-line-strong)',
-    borderRadius: 'var(--ol-r-sm)',
-    background: 'transparent',
-    color: 'var(--ol-ink-2)',
-    fontFamily: 'inherit',
-    fontWeight: 'var(--ol-font-weight-medium)',
-    cursor: 'pointer',
-    transition: 'background 0.16s var(--ol-motion-quick), color 0.16s var(--ol-motion-quick)',
-  };
-
   return (
     <div style={rootStyle} className="ol-shortcut-recorder">
       <Popover.Root
@@ -317,6 +364,7 @@ export function ShortcutRecorder({
       >
         <div style={recorderRowStyle}>
           <Popover.Trigger
+            render={<Button variant="ghost" size="sm" />}
             className="ol-shortcut-binding"
             disabled={disabled}
             onClick={startRecording}
@@ -330,28 +378,35 @@ export function ShortcutRecorder({
             )}
           </Popover.Trigger>
           {onReset && (
-            <button
-              type="button"
-              onClick={() => void doReset()}
-              disabled={disabled || recording}
-              style={menuButtonStyle}
-              aria-label={resetLabel ?? t('settings.recording.comboResetBtn')}
-              title={resetLabel ?? t('settings.recording.comboResetBtn')}
+            <Tooltip
+              content={resetLabel ?? t('settings.recording.comboResetBtn')}
+              placement="top"
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  onClick={() => void doReset()}
+                  disabled={disabled || recording}
+                  aria-label={resetLabel ?? t('settings.recording.comboResetBtn')}
+                />
+              }
             >
               <Icon name="refresh" size={13} />
-            </button>
+            </Tooltip>
           )}
           {onDisable && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
               onClick={() => void doDisable()}
               disabled={disabled || recording}
               title={disableLabel ?? t('common.clear')}
               aria-label={disableLabel ?? t('common.clear')}
-              style={menuButtonStyle}
             >
               <Icon name="close" size={13} />
-            </button>
+            </Button>
           )}
         </div>
         <Popover.Portal container={container} className="ol-popup-portal">
@@ -371,7 +426,7 @@ export function ShortcutRecorder({
               aria-label={t('settings.recording.comboRecordBtn')}
             >
               <div tabIndex={-1} ref={recordingRef} className="ol-shortcut-recording">
-                {t('settings.recording.comboRecordHint')}
+                {linux && !nativeReady ? '…' : t('settings.recording.comboRecordHint')}
                 <small>
                   Esc · {t('common.cancel')}
                   {allowMouseButtons && <> · {t('settings.recording.mouseSideHint')}</>}

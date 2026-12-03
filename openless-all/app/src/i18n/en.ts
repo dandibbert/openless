@@ -24,6 +24,8 @@ export const en: typeof zhCN = {
   experimentalAsr,
   askEntrySettings,
   uiRefinement,
+  voiceEditLinuxArm: 'Edit a selection',
+  voiceEditLinuxHint: 'Within 30 seconds, switch to the target app, select text, and press your selection polish shortcut.',
   voiceEdit: {
     title: 'Voice editing session',
     description:
@@ -136,7 +138,7 @@ export const en: typeof zhCN = {
     cancelRequested: 'Cancellation requested. Waiting for the task to settle.',
     done: 'Sync settings updated.',
     restored: 'Cloud data restored. Review settings specific to this device.',
-    retryAfter: 'Try again in {{seconds}} seconds.',
+    retryAfter: 'Try again in {{seconds}}\u00a0seconds.',
     passwordWarning:
       'Keep your sync password safe. It cannot be recovered; losing it can make cloud data unreadable.',
     consentTitle: 'Enable end-to-end encrypted sync',
@@ -183,6 +185,12 @@ export const en: typeof zhCN = {
     deviceReview:
       'After restoring, review {{count}} device settings, including shortcuts, model paths, microphones and system permissions.',
     restoreMode: 'How to restore',
+    keepLocal: 'Keep local data and upload encrypted copy to cloud',
+    keepLocalHint:
+      'Keeps this device’s current data, encrypts and uploads it to replace cloud, while preserving other platforms’ keybindings.',
+    latestTag: 'Latest',
+    platformKeysPreserved:
+      'Platform-specific shortcuts and button bindings on this device are preserved automatically.',
     merge: 'Merge and resolve conflicts',
     replace: 'Replace synced local data with cloud data',
     replaceWarning:
@@ -321,6 +329,8 @@ export const en: typeof zhCN = {
     tagline: 'Speak naturally, write perfectly',
   },
   common: {
+    // 尚未在 Linux 上实现的功能：整块置灰并标注，避免假开关。
+    comingSoon: 'Coming soon',
     loading: 'Loading…',
     retry: 'Retry',
     settingsLoadFailed: 'Settings load failed',
@@ -348,6 +358,11 @@ export const en: typeof zhCN = {
     durationMinutes: '{{value}}m',
   },
   capsule: {
+    references: 'Materials',
+    referenceNotice: {
+      tooLarge: 'Item too large',
+      captureFailed: 'Item not captured',
+    },
     emptyTranscript: 'Empty · No speech',
     transcribing: 'Transcribing',
     asking: 'Ask anything',
@@ -678,6 +693,8 @@ export const en: typeof zhCN = {
     actions: {
       refresh: 'Try again',
       services: 'AI & models',
+      // Linux 宿主不提供本地模型，副标题不再提它。
+      servicesNoLocalModels: 'Pick speech and text services; manage channels and the network proxy.',
       general: 'General',
       shortcuts: 'Shortcuts',
       privacy: 'Permissions & data',
@@ -753,8 +770,8 @@ export const en: typeof zhCN = {
       last7Days: 'Last 7 days',
       last30Days: 'Last 30 days',
       dailyAverage: '{{value}} / day',
-      minutes: '{{value}} min',
-      hoursMinutes: '{{hours}} h {{minutes}} min',
+      minutes: '{{value}}\u00a0min',
+      hoursMinutes: '{{hours}}\u00a0h {{minutes}}\u00a0min',
     },
     metricName: {
       ariaLabel: 'Metric',
@@ -784,6 +801,10 @@ export const en: typeof zhCN = {
     },
   },
   history: {
+    selectionPolish: 'Selection polish',
+    selectionPolishStyle: 'Selection polish: {{style}}',
+    selectionVoiceEdit: 'Selection voice edit',
+    voiceEdit: 'Voice edit',
     exportError: 'Failed to export the recording. Please try again.',
     kicker: 'HISTORY',
     title: 'History',
@@ -812,10 +833,13 @@ export const en: typeof zhCN = {
     defaultSaveDirectory: 'Choose each time you export',
     saveDirectoryFailed: 'Failed to update save location: {{err}}',
     retranscribe: 'Retranscribe',
+    retranscribeTab: 'Transcript',
     retranscribing: 'Transcribing…',
     retranscribeFailed: 'Retranscribe failed: {{err}}',
     retranscribeErrors: {
       NoSpeech: 'The recognition service returned no text; the original recording is preserved',
+      CaptureFiltered:
+        'Input audio was gated or filtered before entering the recognition pipeline; the original recording is preserved',
       Missing: 'The original recording file is missing',
       InvalidAudio: 'The recording is empty or has an invalid audio format',
       Permission: 'Cannot read the recording; check file permissions',
@@ -851,9 +875,24 @@ export const en: typeof zhCN = {
         dsp_enhance: 'Built-in denoise & voice enhance',
       },
     },
+    failedStatus: {
+      recordingFailed: 'Recording interrupted',
+      emptyTranscript: 'No speech recognized',
+      transcribeFailed: 'Transcription failed',
+      polishFailed: 'Processing failed',
+      insertFailed: 'Insertion failed',
+    },
+    audioRetranscribeHint: 'Original recording saved. You can play it back or retranscribe.',
+    audioPlayableHint: 'Original recording saved.',
+    audioUnavailableHint: 'No usable recording was saved, so it cannot be retranscribed.',
     showRaw: 'Show raw transcript',
     hideRaw: 'Hide raw transcript',
     rawLabel: 'Raw',
+    copiedContent: 'Copied content',
+    copiedImageLabel: 'Image {{index}}',
+    deleteCopiedImage: 'Delete image',
+    confirmDeleteCopiedImage: 'Delete “{{label}}”? Only the numbered placeholder will remain.',
+    previewCopiedImage: 'View {{label}}',
     copyOriginal: 'Copy original',
     selectOriginals: 'Select originals',
     selectAllOriginals: 'Select all originals',
@@ -878,6 +917,7 @@ export const en: typeof zhCN = {
     backToList: 'Back to list',
     repolish: {
       title: 'Re-polish',
+      pendingTab: 'Pending',
       hint: 'Run polish again on the transcript above. Results are shown for this visit only and are not written back to the record. When the original style pack was deleted or the record predates style packs, retry uses the current style.',
       retry: 'Retry with same style',
       retrying: 'Retrying…',
@@ -1298,6 +1338,13 @@ export const en: typeof zhCN = {
       title: 'Selection Assistant',
       hint: 'With a selection, one shortcut polishes (voice edit off) or takes a spoken instruction to ask or edit. With no selection but focus in a text field, speak to Help me write a draft or ask a question.',
       polishHotkey: 'Selection assistant shortcut',
+      // 选区助手：语音编辑与预览确认在 Linux 上还没做，先标注清楚。
+      voiceEditComingSoonDesc:
+        'The voice-edit window is not implemented on Linux yet. Once it lands you can hold the shortcut, speak an instruction, and have the model rewrite the selection.',
+      polishDeliveryComingSoonDesc:
+        'Linux replaces the selection directly for now (preview needs a confirmation surface, still in progress).',
+      previewConfirmComingSoonHint:
+        'Preview-and-confirm is not available on Linux yet: there is no confirmation surface, so the result is replaced directly.',
       polishHotkeyDesc:
         'Polishes directly when voice edit is off; hold to speak when voice edit is on (recording follows global settings).',
       polishDelivery: 'Result handling',
@@ -1355,6 +1402,11 @@ export const en: typeof zhCN = {
       phoneTitle: 'Phone and remote input',
       phoneDesc: 'Connect a phone or another device for remote input.',
     },
+    dictationReferences: {
+      enabledLabel: 'Insert attachments while dictating',
+      enabledDesc:
+        'Collects clipboard materials while recording. Text is shared with the writing model, which chooses insertion positions from meaning and capture time.',
+    },
     advancedPages: {
       polishStrategyTitle: 'Polish strategy',
       webSearch: 'Configure Q&A web search, free search and search APIs.',
@@ -1362,6 +1414,7 @@ export const en: typeof zhCN = {
       liveInputTitle: 'Text insertion',
       experiments: 'Configure experimental features and extensions.',
       voiceEnhancementTitle: 'Voice enhancement and playback suppression',
+      dictationReferencesTitle: 'Dictation attachments',
       cursorContextTitle: 'Awareness',
       startupDiagnosticsTitle: 'Startup diagnostics',
       cursorContextHint: 'Enabled by default.',
@@ -1378,6 +1431,12 @@ export const en: typeof zhCN = {
       exclamationsLess: 'Fewer exclamation marks',
       terminalPunctuationMore: 'Use terminal punctuation',
       terminalPunctuationLess: 'Use less terminal punctuation',
+      listUsageMore: 'Prefer lists',
+      listUsageLess: 'Prefer lines without bullets',
+      courteousToneMore: 'Prefer polite greetings',
+      courteousToneLess: 'Prefer casual greetings',
+      conciseWordingMore: 'Prefer concise wording',
+      conciseWordingLess: 'Prefer fuller wording',
 
       title: 'Expression habits',
       enabled: 'Learn expression habits',
@@ -1481,6 +1540,9 @@ export const en: typeof zhCN = {
       microphoneDialogTitle: 'Microphone',
       microphoneDialogDesc: 'Choose a microphone that can pick up your voice.',
       microphoneMonitorError: 'Failed to monitor input level: {{message}}',
+      macosVoiceIsolationTitle:
+        'macOS Voice Isolation is active and may gate out speech; switch to Standard mode',
+      macosVoiceIsolationAction: 'Change Mic Mode',
       capsuleLabel: 'Recording capsule',
       capsuleDesc: 'Show a translucent capsule at the bottom of the screen while recording.',
       capsuleTranscriptLabel: 'Show live transcript',
@@ -1504,8 +1566,9 @@ export const en: typeof zhCN = {
       stableTranscriptionDesc:
         'When enabled, ASR connects only after recording stops and receives the complete audio. Results arrive later, but connection delays and network instability during recording cannot interrupt capture.',
       lowLatencyDictationLabel: 'Low-latency capture',
+      linuxEarlyCaptureDesc: 'Open the microphone as soon as you press the hotkey. Until recording starts, audio is held only in memory and is discarded if the trigger is cancelled. The microphone stays off while idle.',
       lowLatencyDictationDesc:
-        'Keep a microphone stream ready and retain up to 500 ms in memory so speech immediately after the hotkey is less likely to be missed. Audio is not saved or uploaded until you confirm recording; this uses more power and keeps the microphone indicator active.',
+        'Keep a microphone stream ready and retain up to 500\u00a0ms in memory so speech immediately after the hotkey is less likely to be missed. Audio is not saved or uploaded until you confirm recording; this uses more power and keeps the microphone indicator active.',
       dsp: {
         aec: 'System echo cancellation',
         systemNoise: 'System noise suppression',
@@ -1515,7 +1578,7 @@ export const en: typeof zhCN = {
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
         spectrumHint: 'Compare the recording spectrum before and after processing.',
-        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
+        spectrumLegend: 'Gray: input · Color: processed · 20\u00a0Hz–24\u00a0kHz',
         spectrumWaiting: 'Waiting for recording',
         presets: 'Equalizer presets',
         choosePreset: 'Choose a preset',
@@ -1574,6 +1637,9 @@ export const en: typeof zhCN = {
       recognitionGroupTitle: 'Monitoring and cues',
       feedbackGroupTitle: 'Monitoring and cues',
       insertGroupTitle: 'Insertion & clipboard',
+      insertAtCurrentCursorLabel: 'Skip original input field check',
+      insertAtCurrentCursorDesc:
+        'When enabled, inserts text wherever the cursor is when recording stops.',
       restoreClipboardLabel: 'Restore clipboard after insert',
       restoreClipboardDesc:
         'Restore your original clipboard after a successful paste (Windows / Linux only).',
@@ -1687,6 +1753,7 @@ export const en: typeof zhCN = {
       startupGroupTitle: 'Startup',
       startMinimizedLabel: 'Start minimized (no main window)',
       startMinimizedDesc: 'No main window on any launch path — menu bar / tray only.',
+      startMinimizedDescLinux: 'Applies to the login entry only: autostart stays in the background, while opening the app yourself still shows the main window.',
       autoUpdateCheckLabel: 'Auto-check for updates',
       autoUpdateCheckDesc: 'Check for updates on launch and every 60 minutes.',
       marketplaceGroupTitle: 'Style Pack Marketplace',
@@ -1720,7 +1787,7 @@ export const en: typeof zhCN = {
       failureKeepsEnabled:
         'A failed check does not turn this service off. Live requests automatically fail over down the list of enabled channels in order.',
       reverify: 'Check again',
-      elapsed: 'Took {{ms}} ms',
+      elapsed: 'Took {{ms}}\u00a0ms',
       staleResult: 'Result is over 24 hours old',
       connectionTitle: 'Service connection',
       modelTitle: 'Model settings',
@@ -1753,7 +1820,7 @@ export const en: typeof zhCN = {
       editTitle: 'Edit channel',
       providerLabel: 'Provider',
       nameLabel: 'Channel name (optional)',
-      namePlaceholder: 'e.g. SiliconFlow — main key',
+      namePlaceholder: 'e.g. SiliconFlow —\u00a0main key',
       create: 'Create',
       delete: 'Delete channel',
       deleteConfirm: 'Deleting also clears the keys stored for this channel.',
@@ -2104,6 +2171,12 @@ export const en: typeof zhCN = {
       hotkeyStarting: 'Installing…',
       hotkeyFailed: 'Listener failed',
       windowsImeLabel: 'Windows input method backend',
+      // Linux 的「输入法后端」是 fcitx5 插件，不是 Windows TSF。
+      imeBackendLabel: 'Input method backend',
+      imeBackendChecking: 'Checking…',
+      imeBackendReady: 'Ready (fcitx5 addon loaded)',
+      imeBackendDaemonDown: 'fcitx5 not running (starts at login)',
+      imeBackendPluginMissing: 'Addon missing — reinstall OpenLess',
       windowsImeDesc:
         'Inserts dictated text through the OpenLess TSF text service, which stays active alongside your input method, to avoid clipboard insertion limits.',
       windowsImeInstalled: 'Installed',
@@ -2307,12 +2380,16 @@ export const en: typeof zhCN = {
       macosCompositionInputDesc:
         'Shows recognition in the captured editor, then replaces it with the final polished or translated text. Requires Accessibility and editor support. Moving the caret or editing stops replacement.',
       windowsCompositionInputLabel: 'Show live transcript in the input box',
+      liveInputComingSoonDesc:
+        'Live composition (text appearing in the field as you speak) is being implemented for Linux. Once ready, the equivalent of the Windows composition toggle will live here.',
       windowsCompositionInputDesc:
         'While you speak, the recognized text appears underlined in the input box and is replaced by the final result when you finish. Requires the OpenLess TSF input component and a target app that supports the Text Services Framework (TSF).',
       streamingInsertSaveClipboardLabel: 'Copy to clipboard',
       streamingInsertSaveClipboardHint:
         'After a successful insert, write the final text to the clipboard so Cmd+V can paste it again. Off = clipboard is never touched.',
       localAsrTitle: 'Local ASR models',
+      localAsrComingSoonDesc:
+        'Local speech recognition (sherpa-onnx / Whisper) is on the Linux roadmap: the model download and inference runtime are being wired up. Once ready you can pick a model and transcribe offline right here.',
       localAsrDesc:
         'Move transcription from cloud ASR to on-device inference. Offline / privacy-sensitive use only.',
       localAsrWarningShort: 'Local inference is slower; under-spec hardware may drop words.',
@@ -2371,8 +2448,7 @@ export const en: typeof zhCN = {
     remoteInput: {
       title: 'Remote Input',
       enableLabel: 'Enable remote input',
-      enableDesc:
-        "Record from a phone/tablet browser on your LAN; speech is typed at your computer's cursor (HTTPS required; trust the certificate on first visit)",
+      enableDesc: 'Record from a phone or tablet browser; text is typed at your computer’s cursor.',
       portLabel: 'Port',
       defaultModeLabel: 'Default recording mode',
       modeToggle: 'Tap to toggle',
@@ -2384,19 +2460,17 @@ export const en: typeof zhCN = {
       startError: 'Failed to start the remote input service: {{reason}}',
       securityHint:
         'Reachable only on the same LAN and requires the pairing code; turn it off when not in use.',
-      certHint:
-        'Verify the root certificate fingerprint before trusting it on first use. Older versions require one-time setup; subsequent restarts and IP changes preserve trust.',
+      certHint: 'Verify the certificate fingerprint before trusting it on first use.',
       certFingerprintLabel: "This computer's root CA SHA-256",
       certFingerprintCopy: 'Copy full fingerprint',
       certFingerprintCopied: 'Fingerprint copied',
       certFingerprintUnavailable:
         'The full fingerprint is unavailable. Do not install or trust a downloaded certificate.',
       certVerifyHint:
-        "Find SHA-256 in the phone's system certificate details and compare all 64 characters with this value (ignore spaces and colons) before enabling full trust. A web page, profile name or identifier cannot prove identity. If the fingerprint differs or cannot be viewed in full, stop and remove the downloaded or installed profile.",
-      certProfileHint:
-        'Expect exactly one root certificate. Do not install a profile containing additional certificates, VPN or device management settings.',
+        'Compare the SHA-256 in your phone’s certificate details with all 64 characters above before trusting. If it differs or cannot be fully viewed, stop and remove the certificate.',
+      certProfileHint: 'The profile should contain only this one root certificate.',
       certTrustWarning:
-        "The initial certificate download cannot verify the computer's identity; a malicious device on the LAN could replace the root certificate in a man-in-the-middle attack. Install it only on a trusted home or private network, never on a public or shared network. The root CA can issue certificates and its private key stays on this computer; remove it from your phone when no longer needed.",
+        'Install only on a trusted private network; remove the certificate from your phone when no longer needed.',
       certSetupLink: 'Copy iPhone certificate link',
       waitingStart:
         'The service is not running yet. Turn the switch off, then on again. Do not restart the app.',
@@ -2647,6 +2721,11 @@ export const en: typeof zhCN = {
     },
   },
   localAsr: {
+    sherpaEngineTitle: 'Local inference engine',
+    sherpaEnginePreparing: 'Preparing…',
+    sherpaEngineVerifying: 'Verifying download…',
+    sherpaEngineExtracting: 'Extracting libraries…',
+    sherpaEngineReady: 'Ready',
     kicker: 'LOCAL ASR',
     title: 'Models',
     desc: 'Manage on-device speech recognition models.',

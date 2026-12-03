@@ -2,7 +2,7 @@
 //!
 //! Hosts own file selection and optional foreground-application capture. The
 //! core owns style selection, immutable provider snapshots, cancellation and
-//! attribution so Tauri and egui cannot drift in their business behaviour.
+//! attribution so the desktop host and the Linux host cannot drift in their business behaviour.
 
 use std::sync::Arc;
 
@@ -225,13 +225,7 @@ impl AuxiliaryService {
                 .style_packs
                 .get_or_default_active(&preferences.active_style_pack_id)?,
         };
-        let hotwords = self
-            .vocabulary
-            .list()?
-            .into_iter()
-            .filter(|entry| entry.enabled)
-            .map(|entry| entry.phrase)
-            .collect();
+        let hotwords = self.vocabulary.effective_phrases()?;
         let options = DictationStartOptions {
             style_pack_id: Some(style_pack.id.clone()),
             front_app,

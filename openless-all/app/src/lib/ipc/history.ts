@@ -58,6 +58,26 @@ export interface RetranscribeRecordingOptions {
   audioOptimization?: RetranscribeAudioOptimization | null;
 }
 
+/** Reads an archived history reference image as a base64 data URL, or null when deleted/unavailable. */
+export function readHistoryReferenceImage(
+  sessionId: string,
+  fileName: string,
+): Promise<string | null> {
+  return invokeOrMock('read_history_reference_image', { sessionId, fileName }, () =>
+    previewHistory.readReferenceImage(sessionId, fileName),
+  );
+}
+
+/** Deletes an archived image from a history entry while keeping its numbered placeholder. */
+export function deleteHistoryReferenceImage(
+  sessionId: string,
+  sequence: number,
+): Promise<DictationSession | null> {
+  return invokeOrMock('delete_history_reference_image', { sessionId, sequence }, () =>
+    previewHistory.deleteReferenceImage(sessionId, sequence),
+  );
+}
+
 export interface HistoryRetranscriptionResult {
   text: string;
   updatedEntry: DictationSession | null;

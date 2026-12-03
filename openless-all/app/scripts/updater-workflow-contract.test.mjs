@@ -4,25 +4,25 @@ import yaml from 'js-yaml';
 
 const workflow = (name) =>
   yaml.load(readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8'));
-const release = workflow('release-tauri.yml');
-const steps = release.jobs.build.steps;
-const preflight = steps.find((step) => step.name === 'Check updater signing availability');
-assert.equal(preflight.run, 'node scripts/verify-updater-signing.mjs');
-assert(preflight.if.includes("env.OPENLESS_RELEASE_IS_TAG == 'true'"));
-assert(steps.indexOf(preflight) < steps.findIndex((step) => step.name === 'Build (macOS)'));
-const manifest = steps.find((step) => step.name === 'Write updater manifest');
+const release = workflow('release.yml');
+const build = workflow('build.yml');
+const preflightStep = release.jobs.preflight.steps.find(
+  (step) => step.name === 'Check release signing credentials & resolve immutable tag SHA',
+);
+assert(preflightStep?.env?.TAURI_SIGNING_PRIVATE_KEY);
+assert.equal(release.jobs.packages.uses, './.github/workflows/build.yml');
+assert.equal(release.jobs.packages.with.release_signing, true);
+assert.equal(release.jobs.packages.with.mode, 'release');
 assert(
-  manifest.if.includes("env.OPENLESS_RELEASE_IS_TAG == 'true'"),
-  'branch builds must not generate release manifests',
+  build.jobs.macos.steps.some((step) =>
+    step.run?.includes('scripts/cicd/cli.mjs'),
+  ),
 );
-const publish = release.jobs.publish.steps.find((step) => step.name === 'Create / update release');
-assert.equal(publish.with.draft, true, 'publishing to clients remains an administrator decision');
-assert.equal(publish.with.files.trim(), 'release-files/*');
-const publishStage = release.jobs.publish.steps.find(
-  (step) => step.name === 'Stage release files',
+const publishStep = release.jobs.publish.steps.find(
+  (step) => step.name === 'Consolidate updater-signatures.json + SHA256SUMS & upload to Draft',
 );
-assert.match(publishStage.run, /latest-\*\.json/);
-assert.match(publishStage.run, /\*\.app\.tar\.gz\.sig/);
+assert.match(publishStep?.run ?? '', /scripts\/cicd\/cli\.mjs release publish/);
+assert.match(publishStep?.run ?? '', /--updater-dir/);
 const bootstrap = workflow('test-macos-audio-fix.yml');
 assert.deepEqual(bootstrap.on.workflow_dispatch.inputs.macos_runner.options, [
   'macos-latest',

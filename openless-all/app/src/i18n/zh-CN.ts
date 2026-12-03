@@ -22,6 +22,8 @@ export const zhCN = {
   experimentalAsr,
   askEntrySettings,
   uiRefinement,
+  voiceEditLinuxArm: '编辑选中文字',
+  voiceEditLinuxHint: '请在 30 秒内切到目标应用，选中文字，再按选区润色快捷键。',
   voiceEdit: {
     title: '语音编辑会话',
     description: '口述草稿或读取目标文本，再用多轮语音指令修改，确认后写回输入框。',
@@ -168,6 +170,10 @@ export const zhCN = {
     restoreDescription: '请检查下列资料类别，敏感值不会展示。确认之前不会恢复任何内容。',
     deviceReview: '恢复后请核对 {{count}} 项设备配置，包括快捷键、模型目录、麦克风及系统授权。',
     restoreMode: '恢复方式',
+    keepLocal: '保留本机资料并加密上传覆盖云端',
+    keepLocalHint: '保留本机当前配置与数据，加密打包上传覆盖云端，同时保留其他平台的按键设置。',
+    latestTag: '最新',
+    platformKeysPreserved: '跨平台同步会自动保留本机平台的快捷键与按键设置。',
     merge: '合并，并逐项处理冲突',
     replace: '使用云端资料替换本机同步资料',
     replaceWarning: '此操作会覆盖本机同步范围内的数据。若要保留本机修改，请选择‘合并’。',
@@ -292,6 +298,8 @@ export const zhCN = {
     tagline: '自然说话，完美书写',
   },
   common: {
+    // 尚未在 Linux 上实现的功能：整块置灰并标注，避免假开关。
+    comingSoon: '即将支持',
     loading: '加载中…',
     retry: '重试',
     settingsLoadFailed: '设置加载失败',
@@ -314,11 +322,16 @@ export const zhCN = {
     copied: '已复制',
     operationFailed: '操作失败',
     add: '添加',
-    durationSeconds: '{{value}} 秒',
-    durationMillis: '{{value}} 毫秒',
-    durationMinutes: '{{value}} 分钟',
+    durationSeconds: '{{value}}\u00a0秒',
+    durationMillis: '{{value}}\u00a0毫秒',
+    durationMinutes: '{{value}}\u00a0分钟',
   },
   capsule: {
+    references: '素材',
+    referenceNotice: {
+      tooLarge: '素材过大',
+      captureFailed: '素材未收集',
+    },
     emptyTranscript: '空稿 · 未识别到语音',
     transcribing: '处理中',
     asking: '随便问',
@@ -641,6 +654,8 @@ export const zhCN = {
     actions: {
       refresh: '重新读取',
       services: 'AI 与模型',
+      // Linux 宿主不提供本地模型，副标题不再提它。
+      servicesNoLocalModels: '选择语音识别与文字处理服务，管理渠道和网络代理。',
       general: '通用',
       shortcuts: '快捷键',
       privacy: '权限与数据',
@@ -713,7 +728,7 @@ export const zhCN = {
       last30Days: '近 30 天',
       dailyAverage: '日均 {{value}}',
       minutes: '{{value}} 分钟',
-      hoursMinutes: '{{hours}} 小时 {{minutes}} 分',
+      hoursMinutes: '{{hours}}\u00a0小时 {{minutes}}\u00a0分',
     },
     metricName: {
       ariaLabel: '统计指标',
@@ -743,6 +758,10 @@ export const zhCN = {
     },
   },
   history: {
+    selectionPolish: '选区润色',
+    selectionPolishStyle: '选区润色：{{style}}',
+    selectionVoiceEdit: '选区语音编辑',
+    voiceEdit: '语音编辑',
     exportError: '导出录音失败，请重试。',
     kicker: '历史记录',
     title: '历史记录',
@@ -771,10 +790,12 @@ export const zhCN = {
     defaultSaveDirectory: '每次导出时选择',
     saveDirectoryFailed: '保存位置更新失败：{{err}}',
     retranscribe: '重新转录',
+    retranscribeTab: '转录',
     retranscribing: '转录中…',
     retranscribeFailed: '重新转录失败：{{err}}',
     retranscribeErrors: {
       NoSpeech: '识别服务未返回文字；原录音已保留',
+      CaptureFiltered: '录音输入被系统静音门限或语音隔离过滤，未能完整进入识别管线；原录音已保留',
       Missing: '原录音文件不存在',
       InvalidAudio: '录音为空或格式损坏',
       Permission: '无法读取录音，请检查文件权限',
@@ -810,9 +831,24 @@ export const zhCN = {
         dsp_enhance: '内置降噪 + 语音增强',
       },
     },
+    failedStatus: {
+      recordingFailed: '录音中断',
+      emptyTranscript: '未识别到语音',
+      transcribeFailed: '识别失败',
+      polishFailed: '处理失败',
+      insertFailed: '插入失败',
+    },
+    audioRetranscribeHint: '已保留原录音，可回放或重新转录。',
+    audioPlayableHint: '已保留原录音。',
+    audioUnavailableHint: '未保留可用录音，无法重新转录。',
     showRaw: '查看原文',
     hideRaw: '隐藏原文',
     rawLabel: '原文',
+    copiedContent: '复制的内容',
+    copiedImageLabel: '图片{{index}}',
+    deleteCopiedImage: '删除图片',
+    confirmDeleteCopiedImage: '删除「{{label}}」？记录中将仅保留编号占位。',
+    previewCopiedImage: '查看{{label}}',
     copyOriginal: '复制原文',
     selectOriginals: '选择原文',
     selectAllOriginals: '全选原文',
@@ -836,6 +872,7 @@ export const zhCN = {
     backToList: '返回列表',
     repolish: {
       title: '重新润色',
+      pendingTab: '待确定',
       hint: '基于上面的原文再跑一次润色。结果只在本次查看时显示，不写回这条记录。原风格包已删除或旧记录时，重试将使用当前风格。',
       retry: '用原风格重试',
       retrying: '重试中…',
@@ -1250,6 +1287,13 @@ export const zhCN = {
       title: '选区助手',
       hint: '有选区时按同一快捷键：关闭语音编辑则润色；开启后口述指令，可提问或编辑选区。无选区但光标在文本框时：可「帮我写」成稿或提问。',
       polishHotkey: '选区助手快捷键',
+      // 选区助手：语音编辑与预览确认在 Linux 上还没做，先标注清楚。
+      voiceEditComingSoonDesc:
+        '语音编辑窗口还没在 Linux 上实现：接入后可以按住快捷键口述指令，让模型按指令改写选区。',
+      polishDeliveryComingSoonDesc:
+        'Linux 目前直接替换选区（预览确认需要确认界面，还在做）。',
+      previewConfirmComingSoonHint:
+        '预览确认在 Linux 上还没做：缺少确认界面，暂时只能直接替换。',
       polishHotkeyDesc:
         '关闭语音编辑时直接润色；开启语音编辑时按住口述指令（录音方式跟随全局设置）。',
       polishDelivery: '结果处理',
@@ -1302,6 +1346,10 @@ export const zhCN = {
       phoneTitle: '手机与远程输入',
       phoneDesc: '连接手机或其他设备进行远程输入。',
     },
+    dictationReferences: {
+      enabledLabel: '听写中插入素材',
+      enabledDesc: '录音时收集剪贴板素材，文字素材会提供给润色模型，结合语义和采集时机判断插入位置',
+    },
     advancedPages: {
       polishStrategyTitle: '润色策略',
       webSearch: '配置追问联网、免费搜索和搜索 API。',
@@ -1309,6 +1357,7 @@ export const zhCN = {
       liveInputTitle: '文字插入',
       experiments: '配置实验功能与扩展选项。',
       voiceEnhancementTitle: '语音增强与播放抑制',
+      dictationReferencesTitle: '听写素材',
       cursorContextTitle: '感知',
       startupDiagnosticsTitle: '启动诊断',
       cursorContextHint: '默认开启。',
@@ -1320,6 +1369,12 @@ export const zhCN = {
       exclamationsLess: '减少感叹号',
       terminalPunctuationMore: '保留句末标点',
       terminalPunctuationLess: '减少句末标点',
+      listUsageMore: '更常使用列表',
+      listUsageLess: '更常用普通分行',
+      courteousToneMore: '偏好礼貌称谓',
+      courteousToneLess: '偏好日常称谓',
+      conciseWordingMore: '偏好简洁措辞',
+      conciseWordingLess: '偏好完整措辞',
 
       title: '表达习惯',
       enabled: '学习表达习惯',
@@ -1416,6 +1471,8 @@ export const zhCN = {
       microphoneDialogTitle: '麦克风',
       microphoneDialogDesc: '选择能捕捉到您声音的麦克风。',
       microphoneMonitorError: '输入电平监听失败：{{message}}',
+      macosVoiceIsolationTitle: '系统「语音隔离」已开启，可能过滤人声导致无声；建议切为标准模式',
+      macosVoiceIsolationAction: '更改麦克风模式',
       capsuleLabel: '录音胶囊',
       capsuleDesc: '录音 / 转写时显示屏幕底部胶囊。',
       capsuleTranscriptLabel: '显示流式原文',
@@ -1438,6 +1495,7 @@ export const zhCN = {
       stableTranscriptionDesc:
         '开启后，录音期间不连接 ASR，停止后才提交整段音频。结果出现更晚，但录音不受建连延迟和录音期间网络抖动影响。',
       lowLatencyDictationLabel: '低延迟录音',
+      linuxEarlyCaptureDesc: '按下热键时立即打开麦克风。正式开始录音前，音频仅暂存在内存；取消触发时丢弃。待机不占用麦克风。',
       lowLatencyDictationDesc:
         '保持麦克风流就绪，并在内存中保留最多 500 毫秒音频，减少按下热键后第一句话被漏识别的情况。确认录音前不会保存或上传音频；此模式会增加功耗并保持系统麦克风指示灯亮起。',
       dsp: {
@@ -1528,6 +1586,8 @@ export const zhCN = {
       recognitionGroupTitle: '监听与提示',
       feedbackGroupTitle: '监听与提示',
       insertGroupTitle: '插入与剪贴板',
+      insertAtCurrentCursorLabel: '不检测之前所在的输入框',
+      insertAtCurrentCursorDesc: '开启后，结束录音时光标在哪里，文字就直接插入到哪里。',
       restoreClipboardLabel: '插入后恢复剪贴板',
       restoreClipboardDesc: '粘贴成功后恢复你原来的剪贴板内容（仅 Windows / Linux）。',
       pasteShortcutLabel: '模拟粘贴快捷键',
@@ -1609,6 +1669,7 @@ export const zhCN = {
       startupGroupTitle: '启动',
       startMinimizedLabel: '启动时静默运行',
       startMinimizedDesc: '所有启动路径都不弹主窗口，仅菜单栏 / 托盘运行。',
+      startMinimizedDescLinux: '只影响开机自启：自启时在后台运行，手动打开仍会显示主窗口。',
       autoUpdateCheckLabel: '自动检查更新',
       autoUpdateCheckDesc: '启动时及每 60 分钟自动检查更新。',
       marketplaceGroupTitle: '风格市场',
@@ -1641,7 +1702,7 @@ export const zhCN = {
       failedPlain: '验证失败',
       failureKeepsEnabled: '验证失败不会自动停用；实际请求会按已启用渠道的顺序依次故障转移。',
       reverify: '重新验证',
-      elapsed: '耗时 {{ms}} ms',
+      elapsed: '耗时 {{ms}}\u00a0ms',
       staleResult: '结果已超过 24 小时',
       connectionTitle: '服务连接',
       modelTitle: '模型设置',
@@ -1993,6 +2054,12 @@ export const zhCN = {
       hotkeyStarting: '安装中…',
       hotkeyFailed: '监听失败',
       windowsImeLabel: 'Windows 输入法后端',
+      // Linux 的「输入法后端」是 fcitx5 插件，不是 Windows TSF。
+      imeBackendLabel: '输入法后端',
+      imeBackendChecking: '正在检查…',
+      imeBackendReady: '已就绪（fcitx5 插件已加载）',
+      imeBackendDaemonDown: 'fcitx5 未运行（登录后自动启动）',
+      imeBackendPluginMissing: '插件未安装，请重新安装 OpenLess',
       windowsImeDesc:
         '通过与输入法并存的 OpenLess TSF 文本服务插入文字，不切换输入法，绕过剪贴板限制。',
       windowsImeInstalled: '已安装',
@@ -2182,12 +2249,16 @@ export const zhCN = {
       macosCompositionInputDesc:
         '录音时在原输入框显示识别文字，结束后整体替换为整理或翻译结果。需要辅助功能权限及编辑器支持；移动光标或编辑原文会停止实时替换。',
       windowsCompositionInputLabel: '实时原文显示在输入框',
+      liveInputComingSoonDesc:
+        'Linux 版在补实时上屏（边听边把文字写进输入框）。接入后这里会出现与 Windows 组合输入等价的开关。',
       windowsCompositionInputDesc:
         '录音时把识别到的文字以带下划线的组合文本显示在输入框中，结束后替换为最终结果。需要启用 OpenLess 的 TSF 输入法组件，且目标应用支持文本服务框架（TSF）。',
       streamingInsertSaveClipboardLabel: '同步到剪贴板',
       streamingInsertSaveClipboardHint:
         '插入成功后把最终文本写入剪贴板，方便 Cmd+V 再次粘贴；关闭后流式过程不动剪贴板。',
       localAsrTitle: '本地 ASR 模型',
+      localAsrComingSoonDesc:
+        'Linux 版把本地语音识别（sherpa-onnx / Whisper）排在后面：模型下载与推理运行时正在接入，接入后这里可以直接选模型、离线识别。',
       localAsrDesc: '把转写从云端切到本机推理。仅推荐离线 / 隐私敏感场景。',
       localAsrWarningShort: '本地推理较慢，配置不足时可能吞字。',
       localAsrFallbackLabel: '云端识别失败时用本地模型',
@@ -2243,8 +2314,7 @@ export const zhCN = {
     remoteInput: {
       title: '远程输入',
       enableLabel: '启用远程输入',
-      enableDesc:
-        '手机/平板浏览器连到电脑录音，语音实时落到电脑光标处（需 HTTPS，首次访问要信任证书）',
+      enableDesc: '手机或平板通过浏览器远程录音，文字输入到电脑光标处。',
       portLabel: '监听端口',
       defaultModeLabel: '默认录音方式',
       modeToggle: '点击切换',
@@ -2255,17 +2325,15 @@ export const zhCN = {
       portInUse: '端口 {{port}} 被占用，请更换',
       startError: '远程输入服务启动失败：{{reason}}',
       securityHint: '仅同一局域网可访问，需输入配对码；不用时建议关闭。',
-      certHint:
-        '首次连接需核对根证书指纹后再信任。升级旧版需设置一次；以后重启和换 IP 会保留信任。',
+      certHint: '首次连接需先核对证书指纹，再选择信任。',
       certFingerprintLabel: '本机根证书 SHA-256',
       certFingerprintCopy: '复制完整指纹',
       certFingerprintCopied: '指纹已复制',
       certFingerprintUnavailable: '完整指纹不可用。请勿安装或信任下载的证书。',
       certVerifyHint:
-        '在手机系统的证书详情中找到 SHA-256，与这里的全部 64 个字符逐一核对（忽略空格和冒号）。必须在开启完全信任前完成。网页、描述文件名称和标识不能证明证书身份；若不一致或无法查看完整指纹，请停止并移除已下载或安装的描述文件。',
-      certProfileHint: '描述文件应只包含一张根证书。若有其他证书、VPN 或设备管理配置，请勿安装。',
-      certTrustWarning:
-        '首次证书下载无法验证电脑身份，恶意局域网设备可能通过中间人攻击替换根证书。仅在可信的家庭或私人网络中安装，勿在公共或共享网络操作。根证书具备签发能力，私钥保存在这台电脑；不再使用时请从手机移除。',
+        '在手机的证书详情中核对 SHA-256，与上方 64 个字符完全一致后再信任；不一致或无法查看完整指纹时，请停止并移除证书。',
+      certProfileHint: '描述文件只应包含这一张根证书。',
+      certTrustWarning: '仅在可信的私人网络中安装；不再使用时，请从手机移除证书。',
       certSetupLink: '复制 iPhone 证书链接',
       waitingStart: '服务尚未启动。请关闭开关再打开一次，不要重启软件。',
       starting: '正在启动远程输入服务…',
@@ -2508,6 +2576,11 @@ export const zhCN = {
     },
   },
   localAsr: {
+    sherpaEngineTitle: '本地推理引擎',
+    sherpaEnginePreparing: '正在加载准备…',
+    sherpaEngineVerifying: '正在校验下载文件…',
+    sherpaEngineExtracting: '正在解压运行库…',
+    sherpaEngineReady: '已就绪',
     kicker: '本地 ASR',
     title: '模型设置',
     desc: '管理本机语音识别模型。',
