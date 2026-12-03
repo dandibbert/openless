@@ -4614,6 +4614,45 @@ impl CoreTextInserter for TauriTextInserter {
         self.capture_bound_target(Some(session_id))
     }
 
+    fn review_before_insert(
+        &self,
+        session_id: SessionId,
+        text: String,
+        raw_text: String,
+        polished: bool,
+    ) -> BoxFuture<'static, Result<Option<String>, BackendError>> {
+        let app = self.app.lock().clone();
+        Box::pin(async move {
+            #[cfg(target_os = "macos")]
+            {
+                let Some(app) = app else {
+                    return Ok(Some(text));
+                };
+                crate::term_replace_review::request_review(
+                    &app, session_id, text, raw_text, polished,
+                )
+                .await
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = (app, session_id, raw_text, polished);
+                Ok(Some(text))
+            }
+        })
+    }
+
+    fn cancel_review_before_insert(&self, session_id: SessionId) -> BoxFuture<'static, ()> {
+        let app = self.app.lock().clone();
+        Box::pin(async move {
+            #[cfg(target_os = "macos")]
+            if let Some(app) = app {
+                crate::term_replace_review::cancel_review_for_session(&app, session_id);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, session_id);
+        })
+    }
+
     fn begin(
         &self,
         session_id: SessionId,
@@ -5511,6 +5550,21 @@ impl TauriTextInsertionSession {
         }
         #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
+            #[cfg(target_os = "macos")]
+            if self.context.insertion.review_before_insert {
+                use tauri::Manager;
+                crate::term_replace_review::hide_window(&self.app);
+                let pre_review_pid = self
+                    .app
+                    .state::<Arc<crate::term_replace_review::TermReplaceReviewState>>()
+                    .take_last_pre_review_pid();
+                if !self.context.insertion.insert_at_current_cursor {
+                    self.restore_insertion_target()?;
+                } else {
+                    crate::term_replace_review::restore_pre_review_focus(&self.app, pre_review_pid);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
             let restore = self.context.insertion.restore_clipboard_after_paste;
             let shortcut = self.context.insertion.paste_shortcut;
             tauri::async_runtime::spawn_blocking(move || {

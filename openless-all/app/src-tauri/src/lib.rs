@@ -52,6 +52,8 @@ mod native_audio_cue;
 mod native_capsule;
 mod qa_adapter;
 mod tauri_coordinator_host;
+#[cfg(not(mobile))]
+mod term_replace_review;
 // 托盘麦克风设备变更监听：macOS CoreAudio / Windows MMDevice 原生通知（空闲零唤醒），
 // 仅桌面端。详见 issue #470。
 #[cfg(not(mobile))]
@@ -426,6 +428,9 @@ macro_rules! app_invoke_handler_desktop {
             ask_window::chat::ask_get_entry_settings,
             ask_window::chat::ask_set_entry_settings,
             commands::voice_edit_window_close,
+            commands::get_term_replace_review_state,
+            commands::submit_term_replace_review,
+            commands::cancel_term_replace_review,
             commands::set_capsule_transcript_visible,
             #[cfg(target_os = "macos")]
             macos_capsule_input::set_capsule_interactive_regions,
@@ -956,6 +961,7 @@ fn run_desktop() {
         .manage(commands::MicrophoneMonitorState::new(None))
         .manage(commands::TrayMicrophoneMenuState::new(Vec::new()))
         .manage(TrayMicrophoneDeviceCache(parking_lot::Mutex::new(Vec::new())))
+        .manage(Arc::new(term_replace_review::TermReplaceReviewState::default()))
         .setup(move |app| {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             {

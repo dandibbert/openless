@@ -23,6 +23,29 @@ export const fr: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: 'Modifier la sélection',
   voiceEditLinuxHint: 'Dans les 30 secondes, passez à l’application cible, sélectionnez le texte et utilisez le raccourci de reformulation de la sélection.',
+  termReplaceReview: {
+    title: 'Remplacement de termes et noms propres',
+    descriptionPolished: 'Amélioration IA terminée. Sélectionnez du texte pour remplir Rechercher automatiquement, remplacez plusieurs fois puis insérez.',
+    descriptionRaw: 'Dictée terminée. Sélectionnez du texte pour remplir Rechercher automatiquement, remplacez plusieurs fois puis insérez.',
+    descriptionWaiting: 'En attente du texte à vérifier…',
+    waiting: 'Aucun texte à vérifier pour le moment.',
+    editorLabel: 'Texte à insérer',
+    selectHint: 'Sélectionnez un mot pour remplir Rechercher',
+    findLabel: 'Rechercher',
+    findPlaceholder: 'Sélectionnez à gauche ou saisissez ici',
+    matchCount_one: '{{count}} occurrence',
+    matchCount_other: '{{count}} occurrences',
+    replaceLabel: 'Remplacer par',
+    replacePlaceholder: 'Saisissez le remplacement puis Entrée',
+    replaceAll: 'Tout remplacer',
+    replaceSelected: 'Remplacer la sélection',
+    historyLabel: 'Remplacements ({{count}})',
+    undo: 'Annuler dernier',
+    emptyReplacement: '(vide)',
+    copyAll: 'Tout copier',
+    cancel: 'Annuler',
+    confirmAndInsert: 'Confirmer et insérer',
+  },
   voiceEdit: {
     title: 'Session de modification vocale',
     description:
@@ -1681,6 +1704,9 @@ export const fr: typeof zhCN = {
       insertAtCurrentCursorLabel: 'Ignorer la vérification du champ d’origine',
       insertAtCurrentCursorDesc:
         'Lorsque activé, insère le texte directement à la position du curseur à la fin de l’enregistrement.',
+      reviewBeforeInsertLabel: 'Remplacer les termes avant insertion (macOS)',
+      reviewBeforeInsertDesc:
+        'Ouvre une fenêtre de remplacement après la dictée ou l’amélioration IA : sélectionner un terme le copie automatiquement dans Rechercher pour plusieurs remplacements.',
       restoreClipboardLabel: 'Restaurer le presse-papiers après insertion',
       restoreClipboardDesc:
         'Restaure le contenu initial du presse-papiers après un collage réussi (Windows / Linux uniquement).',

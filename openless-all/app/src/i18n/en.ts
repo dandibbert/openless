@@ -26,6 +26,29 @@ export const en: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: 'Edit a selection',
   voiceEditLinuxHint: 'Within 30 seconds, switch to the target app, select text, and press your selection polish shortcut.',
+  termReplaceReview: {
+    title: 'Term & proper noun replacement',
+    descriptionPolished: 'AI polish finished. Select any text to auto-fill Find, make multiple replacements, then insert.',
+    descriptionRaw: 'Dictation finished. Select any text to auto-fill Find, make multiple replacements, then insert.',
+    descriptionWaiting: 'Waiting for pending text…',
+    waiting: 'No pending text to review.',
+    editorLabel: 'Text to insert',
+    selectHint: 'Highlight text to auto-fill Find',
+    findLabel: 'Find',
+    findPlaceholder: 'Select text on the left, or type here',
+    matchCount_one: '{{count}} match',
+    matchCount_other: '{{count}} matches',
+    replaceLabel: 'Replace with',
+    replacePlaceholder: 'Type replacement and press Enter',
+    replaceAll: 'Replace all',
+    replaceSelected: 'Replace selection',
+    historyLabel: 'Replacements ({{count}})',
+    undo: 'Undo last',
+    emptyReplacement: '(empty)',
+    copyAll: 'Copy all',
+    cancel: 'Cancel',
+    confirmAndInsert: 'Confirm & Insert',
+  },
   voiceEdit: {
     title: 'Voice editing session',
     description:
@@ -1640,6 +1663,9 @@ export const en: typeof zhCN = {
       insertAtCurrentCursorLabel: 'Skip original input field check',
       insertAtCurrentCursorDesc:
         'When enabled, inserts text wherever the cursor is when recording stops.',
+      reviewBeforeInsertLabel: 'Review & replace terms before inserting (macOS)',
+      reviewBeforeInsertDesc:
+        'When enabled, opens a replacement window before inserting dictated or AI-polished text so highlighted terms auto-fill Find for quick multi-pass edits.',
       restoreClipboardLabel: 'Restore clipboard after insert',
       restoreClipboardDesc:
         'Restore your original clipboard after a successful paste (Windows / Linux only).',

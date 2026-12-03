@@ -26,6 +26,29 @@ export const ko: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: '선택한 텍스트 편집',
   voiceEditLinuxHint: '30초 안에 대상 앱으로 전환해 텍스트를 선택하고 선택 영역 다듬기 단축키를 누르세요.',
+  termReplaceReview: {
+    title: '고유명사 및 특수 어휘 치환',
+    descriptionPolished: 'AI 다듬기가 완료되었습니다. 텍스트를 선택하면 찾기 상자에 자동 입력되며 여러 번 치환한 뒤 삽입할 수 있습니다.',
+    descriptionRaw: '받아쓰기가 완료되었습니다. 텍스트를 선택하면 찾기 상자에 자동 입력되며 여러 번 치환한 뒤 삽입할 수 있습니다.',
+    descriptionWaiting: '확인할 텍스트를 기다리는 중…',
+    waiting: '현재 치환 확인할 텍스트가 없습니다.',
+    editorLabel: '삽입할 텍스트',
+    selectHint: '문구를 드래그하면 오른쪽 찾기 입력란에 자동 채움',
+    findLabel: '찾기',
+    findPlaceholder: '왼쪽에서 텍스트를 선택하거나 직접 입력',
+    matchCount_one: '{{count}}건 일치',
+    matchCount_other: '{{count}}건 일치',
+    replaceLabel: '바꿀 내용',
+    replacePlaceholder: '바꿀 내용을 입력하고 Enter 누르기',
+    replaceAll: '모두 바꾸기',
+    replaceSelected: '선택 항목만 바꾸기',
+    historyLabel: '치환 기록 ({{count}})',
+    undo: '실행 취소',
+    emptyReplacement: '(비어 있음)',
+    copyAll: '전체 복사',
+    cancel: '취소',
+    confirmAndInsert: '확인 후 삽입',
+  },
   voiceEdit: {
     title: '음성 편집 세션',
     description:
@@ -1614,6 +1637,9 @@ export const ko: typeof zhCN = {
       insertAtCurrentCursorLabel: '이전 입력란 확인 안 함',
       insertAtCurrentCursorDesc:
         '켜면 녹음이 끝날 때 커서가 있는 위치에 바로 텍스트를 삽입합니다.',
+      reviewBeforeInsertLabel: '삽입 전 용어·고유명사 치환 창 표시 (macOS)',
+      reviewBeforeInsertDesc:
+        '켜면 받아쓰기나 AI 다듬기 완료 후 텍스트를 삽입하기 전에 치환 창을 열어, 드래그한 어휘를 자동 검색해 여러 번 치환한 뒤 삽입할 수 있습니다.',
       restoreClipboardLabel: '입력 후 클립보드 복원',
       restoreClipboardDesc:
         '붙여넣기 성공 후 원래 클립보드 내용을 복원합니다 (Windows / Linux 만).',

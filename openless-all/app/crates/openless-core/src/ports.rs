@@ -948,6 +948,23 @@ pub trait TextInserter: Send + Sync {
         self.capture_target()
     }
 
+    /// Optional desktop pre-insertion interactive review hook (after ASR/AI polish, before final
+    /// history & text insertion). Returns `Ok(Some(final_text))` to insert, or `Ok(None)` if the
+    /// user cancelled insertion in the review window. Hosts that do not implement this pass through.
+    fn review_before_insert(
+        &self,
+        _session_id: SessionId,
+        text: String,
+        _raw_text: String,
+        _polished: bool,
+    ) -> BoxFuture<'static, Result<Option<String>, BackendError>> {
+        Box::pin(async move { Ok(Some(text)) })
+    }
+
+    fn cancel_review_before_insert(&self, _session_id: SessionId) -> BoxFuture<'static, ()> {
+        Box::pin(async {})
+    }
+
     fn begin(
         &self,
         session_id: SessionId,

@@ -190,6 +190,7 @@ pub struct DictationInsertionContext {
     /// Show the live transcript as an underlined composition in the target (Windows TSF).
     pub composition_input: bool,
     pub insert_at_current_cursor: bool,
+    pub review_before_insert: bool,
     pub restore_clipboard_after_paste: bool,
     pub paste_shortcut: PasteShortcut,
     pub windows_insertion_mode: WindowsInsertionMode,
@@ -539,7 +540,8 @@ impl DictationContext {
                         | DictationOutputTarget::Qa
                         | DictationOutputTarget::VoiceEdit
                         | DictationOutputTarget::AskComposer
-                ) && preferences.streaming_insert,
+                ) && preferences.streaming_insert
+                    && !(cfg!(target_os = "macos") && preferences.review_before_insert),
                 save_streamed_text_to_clipboard: preferences.streaming_insert_save_clipboard,
                 // macOS AX composition is retired. Ignore legacy enabled values so saved
                 // settings cannot bypass the regular final/streaming insertion protocol.
@@ -548,6 +550,7 @@ impl DictationContext {
                     && preferences.windows_insertion_mode == WindowsInsertionMode::Tsf
                     && !preferences.insert_at_current_cursor,
                 insert_at_current_cursor: preferences.insert_at_current_cursor,
+                review_before_insert: cfg!(target_os = "macos") && preferences.review_before_insert,
                 restore_clipboard_after_paste: preferences.restore_clipboard_after_paste,
                 paste_shortcut: preferences.paste_shortcut,
                 windows_insertion_mode: preferences.windows_insertion_mode,
@@ -1512,5 +1515,36 @@ mod tests {
         assert!(!raw_only.recording.archive_processed);
         let raw_only_fg = raw_only.with_output_target(DictationOutputTarget::ForegroundApp);
         assert!(!raw_only_fg.recording.archive_processed);
+    }
+
+    #[test]
+    fn review_before_insert_is_macos_only_and_disables_streaming() {
+        let pack = builtin_style_pack_for_mode(PolishMode::Raw);
+        let prefs = UserPreferences {
+            review_before_insert: true,
+            streaming_insert: true,
+            ..UserPreferences::default()
+        };
+        let captured = DictationContext::capture(
+            &prefs,
+            &pack,
+            DictationProviderInvocations::new(
+                ProviderInvocation::for_provider("soniox"),
+                ProviderInvocation::for_provider("deepseek"),
+                ProviderInvocation::for_provider("omni"),
+            ),
+            Vec::new(),
+            Vec::new(),
+            &DictationStartOptions::default(),
+        );
+        assert_eq!(
+            captured.insertion.review_before_insert,
+            cfg!(target_os = "macos")
+        );
+        if cfg!(target_os = "macos") {
+            assert!(!captured.insertion.streaming);
+        } else {
+            assert!(captured.insertion.streaming);
+        }
     }
 }

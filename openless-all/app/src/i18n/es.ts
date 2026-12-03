@@ -23,6 +23,29 @@ export const es: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: 'Editar selección',
   voiceEditLinuxHint: 'En los próximos 30 segundos, cambia a la app de destino, selecciona texto y pulsa el atajo para pulir la selección.',
+  termReplaceReview: {
+    title: 'Reemplazo de términos y nombres propios',
+    descriptionPolished: 'Pulido con IA listo. Selecciona texto para rellenar Buscar automáticamente, haz varios reemplazos e inserta.',
+    descriptionRaw: 'Dictado listo. Selecciona texto para rellenar Buscar automáticamente, haz varios reemplazos e inserta.',
+    descriptionWaiting: 'Esperando texto para revisar…',
+    waiting: 'No hay texto pendiente por revisar.',
+    editorLabel: 'Texto a insertar',
+    selectHint: 'Selecciona texto para rellenar Buscar',
+    findLabel: 'Buscar',
+    findPlaceholder: 'Selecciona a la izquierda o escribe aquí',
+    matchCount_one: '{{count}} coincidencia',
+    matchCount_other: '{{count}} coincidencias',
+    replaceLabel: 'Reemplazar por',
+    replacePlaceholder: 'Escribe el reemplazo y pulsa Enter',
+    replaceAll: 'Reemplazar todo',
+    replaceSelected: 'Reemplazar selección',
+    historyLabel: 'Reemplazos ({{count}})',
+    undo: 'Deshacer último',
+    emptyReplacement: '(vacío)',
+    copyAll: 'Copiar todo',
+    cancel: 'Cancelar',
+    confirmAndInsert: 'Confirmar e insertar',
+  },
   voiceEdit: {
     title: 'Sesión de edición por voz',
     description:
@@ -1664,6 +1687,9 @@ export const es: typeof zhCN = {
       insertAtCurrentCursorLabel: 'No comprobar el campo de texto original',
       insertAtCurrentCursorDesc:
         'Al activarlo, el texto se inserta donde esté el cursor al terminar la grabación.',
+      reviewBeforeInsertLabel: 'Revisar y reemplazar términos antes de insertar (macOS)',
+      reviewBeforeInsertDesc:
+        'Abre una ventana de reemplazo tras el dictado o pulido con IA: al seleccionar texto se rellena Buscar automáticamente para múltiples cambios antes de insertar.',
       restoreClipboardLabel: 'Restaurar el portapapeles tras insertar',
       restoreClipboardDesc:
         'Restaura el contenido original del portapapeles después de pegar correctamente (solo Windows / Linux).',

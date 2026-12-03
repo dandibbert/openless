@@ -316,6 +316,8 @@ export function RecordingInputSection({
     savePrefs({ ...prefs, microphoneDeviceName });
   const onInsertAtCurrentCursorChange = (insertAtCurrentCursor: boolean) =>
     savePrefs({ ...prefs, insertAtCurrentCursor });
+  const onReviewBeforeInsertChange = (reviewBeforeInsert: boolean) =>
+    savePrefs({ ...prefs, reviewBeforeInsert });
   const onRestoreClipboardChange = (restoreClipboardAfterPaste: boolean) =>
     savePrefs({ ...prefs, restoreClipboardAfterPaste });
   const onPasteShortcutChange = (pasteShortcut: PasteShortcut) =>
@@ -902,6 +904,17 @@ export function RecordingInputSection({
               onToggle={onInsertAtCurrentCursorChange}
             />
           </SettingRow>
+          {os === 'mac' && (
+            <SettingRow
+              label={t('settings.recording.reviewBeforeInsertLabel')}
+              desc={t('settings.recording.reviewBeforeInsertDesc')}
+            >
+              <Toggle
+                on={Boolean(prefs.reviewBeforeInsert)}
+                onToggle={onReviewBeforeInsertChange}
+              />
+            </SettingRow>
+          )}
           <SettingRow
             label={t('settings.recording.restoreClipboardLabel')}
             desc={t('settings.recording.restoreClipboardDesc')}

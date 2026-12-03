@@ -534,6 +534,10 @@ pub struct UserPreferences {
     /// insert wherever the cursor currently sits (desktop macOS / Windows).
     #[serde(default)]
     pub insert_at_current_cursor: bool,
+    /// macOS: after dictation or AI polish completes, open a find-and-replace
+    /// review window before inserting the final text into the target app.
+    #[serde(default)]
+    pub review_before_insert: bool,
     /// Whether to restore the user's original clipboard after a successful
     /// Windows/Linux paste. Default true matches historical behavior; when
     /// off, the dictated text stays on the clipboard so users can recover it
@@ -1141,6 +1145,8 @@ struct UserPreferencesWire {
     use_system_proxy: bool,
     #[serde(default)]
     insert_at_current_cursor: bool,
+    #[serde(default)]
+    review_before_insert: bool,
     restore_clipboard_after_paste: bool,
     #[serde(default)]
     paste_shortcut: PasteShortcut,
@@ -1432,6 +1438,7 @@ impl Default for UserPreferencesWire {
             llm_thinking_enabled: prefs.llm_thinking_enabled,
             use_system_proxy: prefs.use_system_proxy,
             insert_at_current_cursor: prefs.insert_at_current_cursor,
+            review_before_insert: prefs.review_before_insert,
             restore_clipboard_after_paste: prefs.restore_clipboard_after_paste,
             paste_shortcut: prefs.paste_shortcut,
             allow_non_tsf_insertion_fallback: prefs.allow_non_tsf_insertion_fallback,
@@ -1692,6 +1699,7 @@ impl<'de> Deserialize<'de> for UserPreferences {
             llm_thinking_enabled: wire.llm_thinking_enabled,
             use_system_proxy: wire.use_system_proxy,
             insert_at_current_cursor: wire.insert_at_current_cursor,
+            review_before_insert: wire.review_before_insert,
             restore_clipboard_after_paste: wire.restore_clipboard_after_paste,
             paste_shortcut: wire.paste_shortcut,
             allow_non_tsf_insertion_fallback: wire.allow_non_tsf_insertion_fallback,
@@ -2132,6 +2140,7 @@ impl Default for UserPreferences {
             llm_thinking_enabled: false,
             use_system_proxy: true,
             insert_at_current_cursor: false,
+            review_before_insert: false,
             restore_clipboard_after_paste: true,
             paste_shortcut: PasteShortcut::default(),
             allow_non_tsf_insertion_fallback: true,
@@ -4315,5 +4324,20 @@ mod capsule_transcript_preferences_tests {
         assert!(partial.vocabulary_learning_enabled);
         assert!(partial.expression_learning_enabled);
         assert!(partial.cursor_context_enabled);
+        assert!(!partial.review_before_insert);
+    }
+
+    #[test]
+    fn review_before_insert_defaults_and_roundtrip() {
+        let fresh = UserPreferences::default();
+        assert!(!fresh.review_before_insert);
+
+        let mut enabled = fresh;
+        enabled.review_before_insert = true;
+        let json = serde_json::to_value(&enabled).unwrap();
+        assert_eq!(json["reviewBeforeInsert"], serde_json::Value::Bool(true));
+
+        let restored: UserPreferences = serde_json::from_value(json).unwrap();
+        assert!(restored.review_before_insert);
     }
 }

@@ -23,6 +23,29 @@ export const de: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: 'Auswahl bearbeiten',
   voiceEditLinuxHint: 'Wechseln Sie innerhalb von 30 Sekunden zur Ziel-App, markieren Sie Text und drücken Sie das Kürzel zum Überarbeiten der Auswahl.',
+  termReplaceReview: {
+    title: 'Begriffe & Eigennamen ersetzen',
+    descriptionPolished: 'KI-Überarbeitung fertig. Text markieren, um Suchen automatisch zu füllen, mehrfach ersetzen und dann einfügen.',
+    descriptionRaw: 'Diktat fertig. Text markieren, um Suchen automatisch zu füllen, mehrfach ersetzen und dann einfügen.',
+    descriptionWaiting: 'Warte auf Text zur Prüfung…',
+    waiting: 'Kein Text zur Prüfung vorhanden.',
+    editorLabel: 'Einzufügender Text',
+    selectHint: 'Text markieren füllt Suchen automatisch',
+    findLabel: 'Suchen',
+    findPlaceholder: 'Links markieren oder hier eingeben',
+    matchCount_one: '{{count}} Treffer',
+    matchCount_other: '{{count}} Treffer',
+    replaceLabel: 'Ersetzen durch',
+    replacePlaceholder: 'Ersatz eingeben und Enter drücken',
+    replaceAll: 'Alle ersetzen',
+    replaceSelected: 'Auswahl ersetzen',
+    historyLabel: 'Ersetzungen ({{count}})',
+    undo: 'Rückgängig',
+    emptyReplacement: '(leer)',
+    copyAll: 'Alles kopieren',
+    cancel: 'Abbrechen',
+    confirmAndInsert: 'Bestätigen & einfügen',
+  },
   voiceEdit: {
     title: 'Sprachbearbeitung',
     description:
@@ -1671,6 +1694,9 @@ export const de: typeof zhCN = {
       insertAtCurrentCursorLabel: 'Ursprüngliches Eingabefeld nicht prüfen',
       insertAtCurrentCursorDesc:
         'Fügt den Text beim Beenden der Aufnahme direkt an der aktuellen Cursorposition ein.',
+      reviewBeforeInsertLabel: 'Begriffe vor dem Einfügen prüfen & ersetzen (macOS)',
+      reviewBeforeInsertDesc:
+        'Öffnet nach dem Diktat oder der KI-Überarbeitung ein Ersetzungsfenster: Markierter Text füllt Suchen automatisch für mehrere Ersetzungen vor dem Einfügen.',
       restoreClipboardLabel: 'Zwischenablage nach dem Einfügen wiederherstellen',
       restoreClipboardDesc:
         'Stellt die ursprüngliche Zwischenablage nach erfolgreichem Einfügen wieder her (nur Windows / Linux).',

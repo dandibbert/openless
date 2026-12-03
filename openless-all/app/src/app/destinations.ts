@@ -9,3 +9,9 @@ export const VoiceEditPanel = lazy(() =>
     default: module.VoiceEditPanel,
   })),
 );
+
+export const TermReplaceReviewPanel = lazy(() =>
+  import('../features/term-replace-review/TermReplaceReviewPanel').then((module) => ({
+    default: module.TermReplaceReviewPanel,
+  })),
+);

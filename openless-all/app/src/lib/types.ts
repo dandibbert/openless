@@ -505,6 +505,8 @@ export interface UserPreferences {
   useSystemProxy: boolean;
   /** Desktop: skip original input/window target checks on finish and insert wherever the cursor currently sits. */
   insertAtCurrentCursor: boolean;
+  /** macOS: open interactive find-and-replace term review popup before inserting dictated/polished text. */
+  reviewBeforeInsert: boolean;
   /** Windows/Linux only: whether to restore the user's original clipboard after a successful paste. Default true. See issue #111. */
   restoreClipboardAfterPaste: boolean;
   /** Windows/Linux only: shortcut pressed for simulated paste. See issue #360: terminals like kitty/alacritty

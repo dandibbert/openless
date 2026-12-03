@@ -10301,6 +10301,50 @@ impl OpenLessBackend {
             self.phase_changed.notify_waiters();
         }
 
+        let mut engine_result = engine_result;
+        if context.insertion.enabled && context.insertion.review_before_insert {
+            let _ = self.hide_dictation_feedback(session_id);
+            let polished = context.uses_llm_polisher()
+                && !context.skips_polish_for_short_text(&engine_result.raw_text)
+                && !engine_result.polish_failed;
+            let review_outcome = self
+                .deps
+                .text_inserter
+                .review_before_insert(
+                    session_id,
+                    engine_result.polished_text.clone(),
+                    engine_result.raw_text.clone(),
+                    polished,
+                )
+                .await;
+            match review_outcome {
+                Ok(Some(reviewed_text)) => {
+                    engine_result.polished_text = reviewed_text;
+                }
+                Ok(None) => {
+                    let cancel_error = BackendError::new(
+                        BackendErrorCode::Cancelled,
+                        "dictation insertion cancelled in term replacement review",
+                    );
+                    let _ = self.cancel_text_insertion(session_id).await;
+                    let _ = self.hide_dictation_feedback(session_id);
+                    self.reset_dictation_session(session_id);
+                    self.cleanup_voice_activation_after_dictation(session_id)
+                        .await;
+                    return Err(cancel_error);
+                }
+                Err(error) => {
+                    self.mark_dictation_failed(session_id, &error);
+                    let _ = self.cancel_text_insertion(session_id).await;
+                    let _ = self.hide_dictation_feedback(session_id);
+                    self.reset_dictation_session(session_id);
+                    self.cleanup_voice_activation_after_dictation(session_id)
+                        .await;
+                    return Err(error);
+                }
+            }
+        }
+
         let insert_outcome = if context.insertion.enabled {
             log::info!(
                 "[insert-diagnostics] session_id={} phase=finalizing raw_chars={} raw_hash={} final_chars={} final_hash={} polish_failed={}",
@@ -10943,6 +10987,7 @@ impl OpenLessBackend {
         session_id: SessionId,
     ) -> futures_util::future::BoxFuture<'static, Result<(), BackendError>> {
         let engine = Arc::clone(&self.deps.dictation_engine);
+        let text_inserter = Arc::clone(&self.deps.text_inserter);
         let resources = self.voice_sessions.hold_resources(session_id).ok();
         let insertion = self.cancel_text_insertion(session_id);
         // Revoke startup before scheduling cleanup. A queued engine.start must
@@ -10953,6 +10998,7 @@ impl OpenLessBackend {
             &self.deps.task_spawner,
             Box::pin(async move {
                 let _resources = resources;
+                text_inserter.cancel_review_before_insert(session_id).await;
                 let engine_result = engine.cancel(session_id).await;
                 let inserter_result = insertion.await;
                 engine_result?;

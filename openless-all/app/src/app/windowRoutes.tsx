@@ -3,7 +3,7 @@ import { Capsule } from '../features/capsule/Capsule';
 import { CapsuleTranscriptOverlay } from '../features/capsule/LiveTranscriptPill';
 import { AudioCueListener } from '../features/capsule/AudioCue';
 import type { OS } from '../runtime/environment';
-import { loadMainShell, VoiceEditPanel } from './destinations';
+import { loadMainShell, TermReplaceReviewPanel, VoiceEditPanel } from './destinations';
 import { isLinuxHost } from '../runtime/environment';
 const LinuxQaWindow = lazy(() => import('../features/qa/LinuxQaWindow').then((module) => ({ default: module.LinuxQaWindow })));
 
@@ -26,6 +26,7 @@ export type WindowKind =
   | 'capsule'
   | 'capsule-rail'
   | 'voice-edit'
+  | 'term-replace-review'
   | 'selection-voice-intent'
   | 'less-computer'
   | 'less-computer-glow';
@@ -38,6 +39,7 @@ export function resolveWindowKind(params: URLSearchParams): WindowKind {
     case 'capsule':
     case 'capsule-rail':
     case 'voice-edit':
+    case 'term-replace-review':
     case 'selection-voice-intent':
     case 'less-computer':
     case 'less-computer-glow':
@@ -86,6 +88,12 @@ export function WindowRoutes({
       return (
         <Suspense fallback={null}>
           <VoiceEditPanel />
+        </Suspense>
+      );
+    case 'term-replace-review':
+      return (
+        <Suspense fallback={null}>
+          <TermReplaceReviewPanel />
         </Suspense>
       );
     case 'less-computer':

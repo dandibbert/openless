@@ -1239,6 +1239,22 @@ fn activate_app_by_pid_with_window(pid: i32, window: Option<&macos_ax::FocusedEl
     macos_ax::raise_app_and_window(pid, window);
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn reactivate_app_pid(pid: i32) -> bool {
+    let self_pid = std::process::id() as i32;
+    if pid == self_pid || current_front_app_pid() == Some(pid) {
+        return true;
+    }
+    for _attempt in 0..8 {
+        activate_app_by_pid_with_window(pid, None);
+        std::thread::sleep(Duration::from_millis(60));
+        if current_front_app_pid() == Some(pid) {
+            return true;
+        }
+    }
+    false
+}
+
 /// macOS only: the last line of defense right before pasting. `validate_selection_insertion_target`'s
 /// simulate_copy fallback retries for up to 200ms, during which foreground focus may jump to
 /// another window or app (and text comparison alone would let it through if that target happens

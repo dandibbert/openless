@@ -26,6 +26,29 @@ export const ja: typeof zhCN = {
   uiRefinement,
   voiceEditLinuxArm: '選択したテキストを編集',
   voiceEditLinuxHint: '30 秒以内に対象アプリに切り替え、テキストを選択して選択範囲の推敲ショートカットを押してください。',
+  termReplaceReview: {
+    title: '固有名詞・語句の置換',
+    descriptionPolished: 'AI 推敲が完了しました。文字を選択すると検索欄に自動入力され、複数回置換してから挿入できます。',
+    descriptionRaw: '音声入力が完了しました。文字を選択すると検索欄に自動入力され、複数回置換してから挿入できます。',
+    descriptionWaiting: '確認待ちのテキストを待機中…',
+    waiting: '現在置換確認待ちのテキストはありません。',
+    editorLabel: '挿入するテキスト',
+    selectHint: '語句を選択すると右の検索欄に自動入力されます',
+    findLabel: '検索',
+    findPlaceholder: '左で文字を選択するか入力してください',
+    matchCount_one: '{{count}} 件一致',
+    matchCount_other: '{{count}} 件一致',
+    replaceLabel: '置換後',
+    replacePlaceholder: '置換後の語句を入力して Enter',
+    replaceAll: '一括置換',
+    replaceSelected: '選択範囲のみ置換',
+    historyLabel: '置換履歴（{{count}}）',
+    undo: '元に戻す',
+    emptyReplacement: '（空）',
+    copyAll: 'すべてコピー',
+    cancel: 'キャンセル',
+    confirmAndInsert: '確認して挿入',
+  },
   voiceEdit: {
     title: '音声編集セッション',
     description:
@@ -1623,6 +1646,9 @@ export const ja: typeof zhCN = {
       insertAtCurrentCursorLabel: '元の入力欄を確認しない',
       insertAtCurrentCursorDesc:
         'オンにすると、録音終了時にカーソルがある位置へそのまま文字を挿入します。',
+      reviewBeforeInsertLabel: '挿入前に語句・固有名詞を置換確認（macOS）',
+      reviewBeforeInsertDesc:
+        'オンにすると、音声入力または AI 推敲の完了後・挿入前に置換ウィンドウを開き、選択した語句を自動で検索欄に入れて連続置換できます。',
       restoreClipboardLabel: '入力後にクリップボードを復元',
       restoreClipboardDesc:
         'ペースト成功後に元のクリップボード内容を復元（Windows / Linux のみ）。',
