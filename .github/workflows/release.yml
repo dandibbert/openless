@@ -82,13 +82,31 @@ jobs:
         run: |
           set -euo pipefail
           tag_sha="$(git rev-parse HEAD)"
-          git fetch --no-tags --depth=200 origin main beta
+          fetch_refs=()
+          if git ls-remote --exit-code --heads origin main >/dev/null 2>&1; then
+            fetch_refs+=(main)
+          fi
+          if git ls-remote --exit-code --heads origin beta >/dev/null 2>&1; then
+            fetch_refs+=(beta)
+          fi
+          [ "${#fetch_refs[@]}" -gt 0 ] || {
+            echo "::error::Neither main nor beta branch exists on origin."
+            exit 1
+          }
+          git fetch --no-tags --depth=200 origin "${fetch_refs[@]}"
           remote_tag_sha="$(git ls-remote --exit-code origin "refs/tags/$TARGET_TAG^{}" "refs/tags/$TARGET_TAG" | tail -n1 | awk '{print $1}')"
           [ "$remote_tag_sha" = "$tag_sha" ] || {
             echo "::error::Remote tag $TARGET_TAG ($remote_tag_sha) does not match checked-out SHA ($tag_sha)"
             exit 1
           }
-          if ! git merge-base --is-ancestor "$tag_sha" origin/main && ! git merge-base --is-ancestor "$tag_sha" origin/beta; then
+          reachable=false
+          for branch in "${fetch_refs[@]}"; do
+            if git merge-base --is-ancestor "$tag_sha" "origin/$branch" 2>/dev/null; then
+              reachable=true
+              break
+            fi
+          done
+          if [ "$reachable" != true ]; then
             echo "::error::Release tag $TARGET_TAG ($tag_sha) must point to a commit reachable from main or beta."
             exit 1
           fi
