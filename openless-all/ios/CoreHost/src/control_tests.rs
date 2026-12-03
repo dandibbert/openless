@@ -791,6 +791,6 @@ fn record_external_history_persists_once_and_updates_activity() {
     let activity = library["activity"].as_array().unwrap();
     assert_eq!(activity.len(), 1);
     assert_eq!(activity[0]["chars"], 4);
-    assert_eq!(activity[0]["sessions"], 1);
+    assert_eq!(activity[0]["count"], 1);
     ol_ios_destroy(handle);
 }
