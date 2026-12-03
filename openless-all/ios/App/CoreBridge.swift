@@ -323,7 +323,7 @@ final class CoreBridge {
       "audioSettings", "snapshot", "library", "searchHistory", "historyDetail",
       "audioAsset", "vocabulary", "styleLibrary", "styleDetail", "capabilitySnapshot",
       "translationConfiguration", "marketplaceList", "marketplaceDetail", "listModels",
-      "validate", "rewrite",
+      "validate", "rewrite", "modeBCloudAsrRuntimeConfig",
     ]
     guard let name = action["action"] as? String else { return true }
     if reads.contains(name) { return false }

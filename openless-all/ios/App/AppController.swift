@@ -67,6 +67,7 @@ final class AppController: ObservableObject {
   private var mailbox: Mailbox?
   private var settingsObserver: MailboxObserver?
   private var voiceCommandObserver: MailboxObserver?
+  private var modeBStateObserver: MailboxObserver?
   private let speech = NativeSpeechService()
   private let pipKeepAlive = PiPKeepAliveController()
   private let audioController = OnDemandAudioController()
@@ -74,10 +75,13 @@ final class AppController: ObservableObject {
   private var notificationTokens: [NSObjectProtocol] = []
   private var startTask: Task<Void, Never>?
   private var capabilityTask: Task<Void, Never>?
+  private var modeBSyncTask: Task<Void, Never>?
+  private var modeBHistoryFlushing = false
   private var capabilityRevision = UUID()
   private var speechPreparationRevision = UUID()
   private var syncRestoreRefreshTask: Task<Void, Never>?
   private var suppressPreferencesSync = false
+  @Published private(set) var modeBCloudASRProvider: ModeBCloudASRProvider?
 
   // Active Mode A voice session state
   private var activeClientSessionID: UUID?
@@ -143,6 +147,11 @@ final class AppController: ObservableObject {
     }
     voiceCommandObserver = MailboxObserver(name: SharedContainer.voiceCommandNotification) { [weak self] in
       self?.handleIncomingVoiceCommand()
+    }
+    modeBStateObserver = MailboxObserver(name: SharedContainer.voiceStateNotification) { [weak self] in
+      Task { @MainActor [weak self] in
+        await self?.flushPendingModeBHistory()
+      }
     }
     notificationTokens.append(
       NotificationCenter.default.addObserver(
@@ -292,6 +301,7 @@ final class AppController: ObservableObject {
       core?.onConfigurationMutation = { [weak self] in
         self?.invalidateKeyboardCapabilities()
         self?.scheduleVocabularyBridgeRefresh()
+        self?.scheduleModeBCloudASRKeychainSync()
       }
       library.connect(core)
       if let core {
@@ -306,11 +316,14 @@ final class AppController: ObservableObject {
       developer.connect(core)
       developer.onConfigurationChange = { [weak self] affectsSpeech in
         if affectsSpeech { self?.invalidateSpeechPreparation() }
+        self?.scheduleModeBCloudASRKeychainSync()
         self?.refreshHistory()
       }
       if developerMode { await developer.refresh() }
       coreReady = true
       await refreshKeyboardCapabilities()
+      await syncModeBCloudASRKeychain()
+      await flushPendingModeBHistory()
       refreshHistory()
       publishVoiceHostSnapshot()
 
@@ -768,6 +781,7 @@ final class AppController: ObservableObject {
     restarting = true
     defer { restarting = false }
     startTask?.cancel()
+    modeBSyncTask?.cancel(); modeBSyncTask = nil
     speechPreparationRevision = UUID()
     capabilityTask?.cancel()
     syncRestoreRefreshTask?.cancel(); syncRestoreRefreshTask = nil
@@ -782,6 +796,10 @@ final class AppController: ObservableObject {
     SharedContainer.post(SharedContainer.stateNotification)
     coreReady = false; speechPrepared = false; errorMessage = nil
     keyboardVoiceCapabilities = nil
+    if !enabled {
+      try? ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+      modeBCloudASRProvider = nil
+    }
     developerMode = enabled
     UserDefaults.standard.set(enabled, forKey: "ol.ios.developerMode")
     await loadCore()
@@ -822,6 +840,7 @@ final class AppController: ObservableObject {
     guard coreReady, !restarting else { return }
     refreshVocabularyBridge()
     Task {
+      await flushPendingModeBHistory()
       await library.refresh()
       if keyboardVoiceCapabilities == nil, !voicePhase.isBusy { await refreshKeyboardCapabilities() }
     }
@@ -831,6 +850,7 @@ final class AppController: ObservableObject {
   private func handleCoreSyncRestoreCommitted() {
     guard coreReady, !restarting else { return }
     invalidateKeyboardCapabilities()
+    scheduleModeBCloudASRKeychainSync()
     vocabularyBridge?.clearPublishedState()
     SharedContainer.post(SharedContainer.stateNotification)
     refreshVocabularyBridge()
@@ -846,6 +866,7 @@ final class AppController: ObservableObject {
           self.invalidateSpeechPreparation()
         }
       }
+      await self.syncModeBCloudASRKeychain()
       for _ in 0..<25 where self.library.loading {
         do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
       }
@@ -871,14 +892,108 @@ final class AppController: ObservableObject {
   }
 
   func collectDiagnostics() {
+    let modeBProvider = modeBCloudASRProvider?.rawValue ?? "apple-speech"
     diagnostics = [
       "mode=\(preferences.voiceCaptureMode.rawValue)",
+      "modeBASR=\(modeBProvider)",
       "phase=\(voicePhase.rawValue)",
       "group=\(groupAvailable)",
       "coreReady=\(coreReady)",
       pipKeepAlive.diagnosticSummary,
       audioController.diagnosticSummary,
     ].joined(separator: "\n")
+  }
+
+  private func scheduleModeBCloudASRKeychainSync() {
+    modeBSyncTask?.cancel()
+    modeBSyncTask = Task { @MainActor [weak self] in
+      do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+      await self?.syncModeBCloudASRKeychain()
+    }
+  }
+
+  private func syncModeBCloudASRKeychain() async {
+    guard let core, coreReady, !restarting else {
+      try? ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+      modeBCloudASRProvider = nil
+      return
+    }
+    struct Payload: Decodable {
+      let enabled: Bool
+      let provider: String?
+      let endpoint: String?
+      let model: String?
+      let apiKey: String?
+      let languageHints: [String]?
+      let volcengineService: String?
+      let volcengineAuthMode: String?
+      let volcengineAppId: String?
+      let volcengineResourceId: String?
+    }
+    do {
+      let data = try await core.control(["action": "modeBCloudAsrRuntimeConfig"])
+      guard self.core === core, !restarting else { return }
+      let decoded = try JSONDecoder().decode(Payload.self, from: data)
+      guard decoded.enabled,
+        let rawProvider = decoded.provider,
+        let provider = ModeBCloudASRProvider(rawValue: rawProvider),
+        let apiKey = decoded.apiKey
+      else {
+        try ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+        modeBCloudASRProvider = nil
+        return
+      }
+      let config = ModeBCloudASRConfig(
+        provider: provider,
+        endpoint: decoded.endpoint ?? "",
+        model: decoded.model ?? "",
+        apiKey: apiKey,
+        languageHints: decoded.languageHints ?? [],
+        volcengineService: decoded.volcengineService ?? "standard",
+        volcengineAuthMode: decoded.volcengineAuthMode ?? "api_key",
+        volcengineAppID: decoded.volcengineAppId ?? "",
+        volcengineResourceID: decoded.volcengineResourceId ?? ""
+      )
+      try ModeBCloudASRKeychain.save(config, appGroupIdentifier: SharedContainer.identifier)
+      modeBCloudASRProvider = config.isConfigured ? provider : nil
+    } catch is CancellationError {
+    } catch {
+      modeBCloudASRProvider = nil
+      if let keychainError = error as? ModeBKeychainError {
+        errorMessage = keychainError.localizedDescription
+      }
+    }
+  }
+
+  private func flushPendingModeBHistory() async {
+    guard !modeBHistoryFlushing, let core, coreReady, !restarting, let mailbox else { return }
+    let pendingEntries = (try? mailbox.peekModeBHistory()) ?? []
+    guard !pendingEntries.isEmpty else { return }
+    let batch = Array(pendingEntries.prefix(32))
+    let serialized: [[String: Any]] = batch.map { entry in
+      [
+        "id": entry.id.uuidString,
+        "createdAt": entry.createdAt,
+        "activityDate": entry.activityDate,
+        "text": entry.text,
+        "durationMs": entry.durationMs,
+        "asrMs": entry.asrMs,
+        "dictionaryEntryCount": entry.dictionaryEntryCount,
+        "asrProvider": entry.asrProvider,
+        "asrModel": entry.asrModel,
+      ]
+    }
+    modeBHistoryFlushing = true
+    defer { modeBHistoryFlushing = false }
+    do {
+      _ = try await core.control([
+        "action": "recordExternalHistory",
+        "entries": serialized,
+      ])
+      try? mailbox.ackModeBHistory(ids: Set(batch.map(\.id)))
+      await library.refresh()
+    } catch {
+    }
   }
 
   private func invalidateKeyboardCapabilities() {

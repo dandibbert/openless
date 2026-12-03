@@ -239,6 +239,11 @@ private struct ProviderEditorSheet: View {
   @State private var endpoint: String
   @State private var model: String
   @State private var apiKey = ""
+  @State private var volcengineService: String
+  @State private var volcengineAuthMode: String
+  @State private var volcengineAppKey = ""
+  @State private var volcengineAccessKey = ""
+  @State private var volcengineResourceID: String
   @State private var showKey = false
   @State private var fetchedModels: [String] = []
   @State private var fetchingModels = false
@@ -262,28 +267,51 @@ private struct ProviderEditorSheet: View {
     _name = State(initialValue: existing?.name ?? descriptor?.title ?? "")
     _endpoint = State(initialValue: existing?.endpoint ?? descriptor?.defaultEndpoint ?? "")
     _model = State(initialValue: existing?.model ?? descriptor?.defaultModel ?? "")
+    let svc = existing?.volcengineService.flatMap { $0.isEmpty ? nil : $0 } ?? "standard"
+    let mode = existing?.volcengineAuthMode.flatMap { $0.isEmpty ? nil : $0 } ?? "api_key"
+    let res = existing?.volcengineResourceID.flatMap { $0.isEmpty ? nil : $0 } ?? "volc.seedasr.sauc.duration"
+    _volcengineService = State(initialValue: svc)
+    _volcengineAuthMode = State(initialValue: mode)
+    _volcengineResourceID = State(initialValue: res)
   }
 
   private var isLocalProvider: Bool {
     ["ios-sensevoice", "apple-speech"].contains(providerType)
   }
 
+  private var isVolcengineASR: Bool {
+    kind == "asr" && providerType == "volcengine"
+  }
+
+  private var isVolcengineAPIKeyMode: Bool {
+    volcengineService == "agent_plan" || volcengineAuthMode == "api_key"
+  }
+
+  private var hasSavedVolcengineSecret: Bool {
+    let creds = existing?.hasCredentials ?? [:]
+    if isVolcengineAPIKeyMode {
+      return creds["volcengine.api_key"] == true || existing?.hasAPIKey == true
+    }
+    return creds["volcengine.app_key"] == true && creds["volcengine.access_key"] == true
+  }
+
   private var endpointError: String? {
     guard !isLocalProvider else { return nil }
     let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+    if isVolcengineASR && trimmed.isEmpty { return nil }
     guard !trimmed.isEmpty else { return "请输入有效的 API 地址" }
     guard let url = URL(string: trimmed),
           let scheme = url.scheme?.lowercased(),
-          (scheme == "https" || scheme == "http"),
+          ["https", "http", "wss", "ws"].contains(scheme),
           url.host != nil
     else {
-      return "API 地址必须以 http:// 或 https:// 开头"
+      return "API 地址必须以 http://、https:// 或 wss:// 开头"
     }
     return nil
   }
 
   private var modelError: String? {
-    guard !isLocalProvider else { return nil }
+    guard !isLocalProvider, !isVolcengineASR else { return nil }
     if model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return "请输入模型名称"
     }
@@ -315,9 +343,76 @@ private struct ProviderEditorSheet: View {
           TextField("显示名称", text: $name)
         }
 
-        if !isLocalProvider {
+        if isVolcengineASR {
+          Section("火山引擎 Seed-ASR 凭据") {
+            Picker("服务形态", selection: $volcengineService) {
+              Text("标准版（按量 / 资源包）").tag("standard")
+              Text("Agent Plan 订阅").tag("agent_plan")
+            }
+
+            if volcengineService == "standard" {
+              Picker("鉴权方式", selection: $volcengineAuthMode) {
+                Text("API Key（单密钥）").tag("api_key")
+                Text("App ID + Access Token").tag("app_id_token")
+              }
+            }
+
+            if isVolcengineAPIKeyMode {
+              HStack {
+                if showKey {
+                  TextField(hasSavedVolcengineSecret ? "API Key（已保存，留空保留）" : "API Key", text: $apiKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                } else {
+                  SecureField(hasSavedVolcengineSecret ? "API Key（已保存，留空保留）" : "API Key", text: $apiKey)
+                }
+                Button {
+                  showKey.toggle()
+                } label: {
+                  Image(systemName: showKey ? "eye.slash" : "eye")
+                    .foregroundStyle(AppDesign.inkSecondary)
+                }
+                .buttonStyle(.plain)
+              }
+            } else {
+              TextField(
+                existing?.hasCredentials?["volcengine.app_key"] == true ? "App ID（已保存，留空保留）" : "App ID",
+                text: $volcengineAppKey
+              )
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+
+              HStack {
+                if showKey {
+                  TextField(
+                    existing?.hasCredentials?["volcengine.access_key"] == true ? "Access Token（已保存，留空保留）" : "Access Token",
+                    text: $volcengineAccessKey
+                  )
+                  .textInputAutocapitalization(.never)
+                  .autocorrectionDisabled()
+                } else {
+                  SecureField(
+                    existing?.hasCredentials?["volcengine.access_key"] == true ? "Access Token（已保存，留空保留）" : "Access Token",
+                    text: $volcengineAccessKey
+                  )
+                }
+                Button {
+                  showKey.toggle()
+                } label: {
+                  Image(systemName: showKey ? "eye.slash" : "eye")
+                    .foregroundStyle(AppDesign.inkSecondary)
+                }
+                .buttonStyle(.plain)
+              }
+            }
+
+            TextField("Resource ID（默认 volc.seedasr.sauc.duration）", text: $volcengineResourceID)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+          }
+        } else if !isLocalProvider {
           Section("接口配置") {
-            TextField("API 地址（https://…）", text: $endpoint)
+            TextField("API 地址（https:// 或 wss://…）", text: $endpoint)
               .textInputAutocapitalization(.never)
               .autocorrectionDisabled()
               .keyboardType(.URL)
@@ -440,7 +535,25 @@ private struct ProviderEditorSheet: View {
     ]
     if let existing { payload["channelID"] = existing.id }
     let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !trimmedKey.isEmpty { payload["apiKey"] = trimmedKey }
+    if isVolcengineASR {
+      var fields: [String: String] = [
+        "volcengine.service": volcengineService,
+        "volcengine.auth_mode": isVolcengineAPIKeyMode ? "api_key" : "app_id_token",
+      ]
+      let trimmedResource = volcengineResourceID.trimmingCharacters(in: .whitespacesAndNewlines)
+      fields["volcengine.resource_id"] = trimmedResource.isEmpty ? "volc.seedasr.sauc.duration" : trimmedResource
+      if isVolcengineAPIKeyMode {
+        if !trimmedKey.isEmpty { fields["volcengine.api_key"] = trimmedKey }
+      } else {
+        let trimmedApp = volcengineAppKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAccess = volcengineAccessKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedApp.isEmpty { fields["volcengine.app_key"] = trimmedApp }
+        if !trimmedAccess.isEmpty { fields["volcengine.access_key"] = trimmedAccess }
+      }
+      payload["credentialFields"] = fields
+    } else if !trimmedKey.isEmpty {
+      payload["apiKey"] = trimmedKey
+    }
     Task {
       let ok = await developer.perform(payload)
       if ok {

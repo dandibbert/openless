@@ -115,7 +115,7 @@ struct VoiceSettingsView: View {
                 Text(mode.title)
                   .font(.subheadline.weight(.medium))
                   .foregroundStyle(AppDesign.ink)
-                Text(mode == .webViewOnDemand ? "键盘内按需采集，无需跳转主应用" : "开启画中画保活后可零跳转后台录音")
+                Text(mode == .webViewOnDemand ? webViewModeSubtitle : "开启画中画保活后可零跳转后台录音")
                   .font(.caption)
                   .foregroundStyle(AppDesign.inkSecondary)
               }
@@ -166,6 +166,13 @@ struct VoiceSettingsView: View {
         }
       }
     }
+  }
+
+  private var webViewModeSubtitle: String {
+    if let provider = controller.modeBCloudASRProvider {
+      return "已启用 \(provider.displayTitle) 零跳转云端听写（自动带入词库热词）"
+    }
+    return "键盘内按需采集，无需跳转主应用"
   }
 
   private var audioEnhancementSection: some View {

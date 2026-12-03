@@ -687,3 +687,110 @@ fn provider_errors_do_not_echo_secrets_in_failed_events() {
     assert_eq!(oauth["supported"], false);
     ol_ios_destroy(handle);
 }
+
+#[test]
+fn mode_b_cloud_asr_runtime_config_projects_soniox_volcengine_and_gates_modes() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(MemoryVault::default());
+
+    let (handle, context) = open_at(directory.path(), false, storage.clone());
+    let normal = result(control(handle, context, json!({"action":"modeBCloudAsrRuntimeConfig"})));
+    assert_eq!(normal["enabled"], false);
+    ol_ios_destroy(handle);
+
+    let (handle, context) = open_at(directory.path(), true, storage);
+    let initial = result(control(handle, context, json!({"action":"modeBCloudAsrRuntimeConfig"})));
+    assert_eq!(initial["enabled"], false);
+
+    let soniox_id = result(control(handle, context, json!({
+        "action": "saveChannel",
+        "kind": "asr",
+        "providerType": "soniox",
+        "name": "Soniox Test",
+        "endpoint": "",
+        "model": "",
+        "apiKey": "  sk-soniox-live  "
+    })))["channelID"].as_str().unwrap().to_string();
+    result(control(handle, context, json!({"action":"setActive","kind":"asr","channelID":soniox_id})));
+
+    let soniox = result(control(handle, context, json!({"action":"modeBCloudAsrRuntimeConfig"})));
+    assert_eq!(soniox["enabled"], true);
+    assert_eq!(soniox["provider"], "soniox");
+    assert_eq!(soniox["apiKey"], "sk-soniox-live");
+    assert_eq!(soniox["endpoint"], openless_core::asr::soniox::DEFAULT_ENDPOINT);
+    assert_eq!(soniox["model"], openless_core::asr::soniox::DEFAULT_MODEL);
+
+    let volc_id = result(control(handle, context, json!({
+        "action": "saveChannel",
+        "kind": "asr",
+        "providerType": "volcengine",
+        "name": "Seed ASR",
+        "endpoint": "",
+        "model": "",
+        "credentialFields": {
+            "volcengine.service": "agent_plan",
+            "volcengine.auth_mode": "api_key",
+            "volcengine.api_key": "volc-secret",
+            "volcengine.resource_id": "volc.seedasr.sauc.duration"
+        }
+    })))["channelID"].as_str().unwrap().to_string();
+    result(control(handle, context, json!({"action":"setActive","kind":"asr","channelID":volc_id})));
+
+    let volc = result(control(handle, context, json!({"action":"modeBCloudAsrRuntimeConfig"})));
+    assert_eq!(volc["enabled"], true);
+    assert_eq!(volc["provider"], "volcengine");
+    assert_eq!(volc["apiKey"], "volc-secret");
+    assert_eq!(volc["volcengineService"], "agent_plan");
+    assert_eq!(volc["volcengineAuthMode"], "api_key");
+    assert_eq!(volc["volcengineResourceId"], "volc.seedasr.sauc.duration");
+
+    result(control(handle, context, json!({
+        "action": "updateSettings",
+        "pipelineMode": "multimodal",
+        "polishEnabled": false
+    })));
+    let omni_mode = result(control(handle, context, json!({"action":"modeBCloudAsrRuntimeConfig"})));
+    assert_eq!(omni_mode["enabled"], false);
+    ol_ios_destroy(handle);
+}
+
+#[test]
+fn record_external_history_persists_once_and_updates_activity() {
+    let directory = tempfile::tempdir().unwrap();
+    let (handle, context) = open_at(directory.path(), false, Arc::new(MemoryVault::default()));
+    let entry_id = Uuid::new_v4().to_string();
+    let payload = json!({
+        "action": "recordExternalHistory",
+        "entries": [{
+            "id": entry_id,
+            "createdAt": "2026-12-03T07:00:00Z",
+            "activityDate": "2026-12-03",
+            "text": "你好世界",
+            "durationMs": 1800,
+            "asrMs": 1800,
+            "dictionaryEntryCount": 3,
+            "asrProvider": "soniox",
+            "asrModel": "stt-rt-v5"
+        }]
+    });
+    assert_eq!(result(control(handle, context, payload.clone()))["recorded"], 1);
+    assert_eq!(result(control(handle, context, payload))["recorded"], 1);
+
+    let library = result(control(handle, context, json!({"action":"library"})));
+    let history = library["history"].as_array().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["id"], entry_id);
+    assert_eq!(history[0]["finalText"], "你好世界");
+    assert_eq!(history[0]["hasAudioRecording"], false);
+
+    let detail = result(control(handle, context, json!({"action":"historyDetail","id":entry_id})));
+    assert_eq!(detail["asrProvider"], "soniox");
+    assert_eq!(detail["asrModel"], "stt-rt-v5");
+    assert_eq!(detail["dictionaryEntryCount"], 3);
+
+    let activity = library["activity"].as_array().unwrap();
+    assert_eq!(activity.len(), 1);
+    assert_eq!(activity[0]["chars"], 4);
+    assert_eq!(activity[0]["sessions"], 1);
+    ol_ios_destroy(handle);
+}

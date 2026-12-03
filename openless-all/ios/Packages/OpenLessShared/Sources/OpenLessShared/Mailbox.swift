@@ -186,6 +186,40 @@ public final class Mailbox: @unchecked Sendable {
     }
   }
 
+  public static let modeBHistoryKey = "voice.modeb.history.v1"
+
+  public func enqueueModeBHistory(_ entry: ModeBHistoryEntry, maxCount: Int = 32) throws {
+    let trimmedText = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedText.isEmpty, trimmedText.utf8.count <= SharedContract.maxTextBytes else {
+      return
+    }
+    try transaction {
+      var queue = (try value([ModeBHistoryEntry].self, for: Self.modeBHistoryKey)) ?? []
+      if !queue.contains(where: { $0.id == entry.id }) {
+        queue.append(entry)
+      }
+      if queue.count > max(1, maxCount) {
+        queue.removeFirst(queue.count - max(1, maxCount))
+      }
+      try set(queue, for: Self.modeBHistoryKey)
+    }
+  }
+
+  public func peekModeBHistory() throws -> [ModeBHistoryEntry] {
+    try locked {
+      (try value([ModeBHistoryEntry].self, for: Self.modeBHistoryKey)) ?? []
+    }
+  }
+
+  public func ackModeBHistory(ids: Set<UUID>) throws {
+    guard !ids.isEmpty else { return }
+    try transaction {
+      var queue = (try value([ModeBHistoryEntry].self, for: Self.modeBHistoryKey)) ?? []
+      queue.removeAll { ids.contains($0.id) }
+      try set(queue, for: Self.modeBHistoryKey)
+    }
+  }
+
   private func setInsertionState(_ id: UUID, _ state: InsertionState) throws {
     let stmt = try prepare("UPDATE insertions SET state=? WHERE id=?")
     defer { sqlite3_finalize(stmt) }

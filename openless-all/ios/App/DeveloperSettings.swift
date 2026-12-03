@@ -33,7 +33,8 @@ struct DeveloperProvider: Decodable, Identifiable, Hashable {
     case "custom", "openai-compatible": "自定义兼容 API"
     case "custom_responses": "自定义 Responses API"
     case "custom_messages": "自定义 Messages API"
-    case "volcengine": "火山引擎"
+    case "volcengine": "火山引擎 · Seed-ASR"
+    case "soniox": "Soniox"
     case "bailian", "dashscope-omni": "阿里云百炼"
     case "openai": "OpenAI"
     case "gemini": "Google Gemini"
@@ -50,6 +51,10 @@ struct DeveloperChannel: Decodable, Identifiable {
   let model: String
   let hasAPIKey: Bool
   let supported: Bool?
+  let hasCredentials: [String: Bool]?
+  let volcengineService: String?
+  let volcengineAuthMode: String?
+  let volcengineResourceID: String?
   var title: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? providerType }
 }
 

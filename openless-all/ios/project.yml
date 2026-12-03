@@ -80,6 +80,7 @@ targets:
       path: Config/App.entitlements
       properties:
         com.apple.security.application-groups: ["$(OL_APP_GROUP)"]
+        keychain-access-groups: ["$(AppIdentifierPrefix)$(OL_APP_GROUP)"]
     dependencies:
       - package: OpenLessShared
       - package: LocalSpeech
@@ -133,6 +134,7 @@ targets:
       path: Config/Keyboard.entitlements
       properties:
         com.apple.security.application-groups: ["$(OL_APP_GROUP)"]
+        keychain-access-groups: ["$(AppIdentifierPrefix)$(OL_APP_GROUP)"]
     dependencies:
       - package: OpenLessShared
       - sdk: WebKit.framework

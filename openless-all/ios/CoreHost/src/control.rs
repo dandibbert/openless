@@ -102,8 +102,35 @@ pub(crate) enum ControlAction {
         text: String,
         instruction: String,
     },
+    ModeBCloudAsrRuntimeConfig,
+    RecordExternalHistory {
+        entries: Vec<ExternalHistoryEntryInput>,
+    },
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExternalHistoryEntryInput {
+    id: String,
+    created_at: String,
+    activity_date: String,
+    text: String,
+    #[serde(default)]
+    duration_ms: Option<u64>,
+    #[serde(default)]
+    asr_ms: Option<u64>,
+    #[serde(default)]
+    dictionary_entry_count: Option<u32>,
+    #[serde(default)]
+    asr_provider: Option<String>,
+    #[serde(default)]
+    asr_model: Option<String>,
+    #[serde(default)]
+    app_bundle_id: Option<String>,
+    #[serde(default)]
+    app_name: Option<String>,
 }
 fn invalid(message: &str) -> BackendError {
     error(BackendErrorCode::InvalidArgument, message)
@@ -211,7 +238,8 @@ fn requires_exclusive_control(action: &ControlAction) -> bool {
         | ControlAction::MarketplaceDetail { .. }
         | ControlAction::ListModels { .. }
         | ControlAction::Validate { .. }
-        | ControlAction::Rewrite { .. } => false,
+        | ControlAction::Rewrite { .. }
+        | ControlAction::ModeBCloudAsrRuntimeConfig => false,
         ControlAction::VocabularyBridge { request } => !matches!(
             request.get("command").and_then(Value::as_str),
             Some("snapshot" | "proposals")
@@ -270,7 +298,9 @@ impl Host {
             | ControlAction::TranslationConfiguration | ControlAction::SetTranslationTarget { .. }
             | ControlAction::SetTranslationTargets { .. } | ControlAction::AddTranslationTarget { .. }
             | ControlAction::DeleteTranslationTarget { .. } | ControlAction::ReorderTranslationTargets { .. }
-            | ControlAction::SelectTranslationTarget { .. });
+            | ControlAction::SelectTranslationTarget { .. }
+            | ControlAction::ModeBCloudAsrRuntimeConfig
+            | ControlAction::RecordExternalHistory { .. });
         if !self.developer_mode && !product_action && !matches!(action, ControlAction::Snapshot) {
             fail("developer mode required");
             return;
@@ -284,7 +314,7 @@ impl Host {
             | ControlAction::HistoryDetail { .. } | ControlAction::Vocabulary { .. }
             | ControlAction::StyleLibrary | ControlAction::StyleDetail { .. }
             | ControlAction::CapabilitySnapshot | ControlAction::TranslationConfiguration
-            | ControlAction::AccountSync { .. }) {
+            | ControlAction::AccountSync { .. } | ControlAction::ModeBCloudAsrRuntimeConfig) {
             drop(admission);
             fail("recording or processing is active");
             return;
@@ -372,9 +402,29 @@ impl Host {
                     .is_some_and(|v| !v.trim().is_empty())),
             );
         }
-        Ok(
-            json!({"endpoint":self.read_field(kind,id,endpoint).await?.unwrap_or_default(),"model":self.read_field(kind,id,model).await?.unwrap_or_default(),"hasAPIKey":self.read_field(kind,id,api_key).await?.is_some_and(|v| !v.trim().is_empty()),"hasCredentials":has_credentials}),
-        )
+        let mut obj = json!({
+            "endpoint": self.read_field(kind, id, endpoint).await?.unwrap_or_default(),
+            "model": self.read_field(kind, id, model).await?.unwrap_or_default(),
+            "hasAPIKey": self.read_field(kind, id, api_key).await?.is_some_and(|v| !v.trim().is_empty()),
+            "hasCredentials": has_credentials
+        });
+        if kind == ProviderKind::Asr {
+            if let Some(map) = obj.as_object_mut() {
+                map.insert(
+                    "volcengineService".into(),
+                    json!(self.read_field(kind, id, VOLCENGINE_SERVICE_ACCOUNT).await?.unwrap_or_default()),
+                );
+                map.insert(
+                    "volcengineAuthMode".into(),
+                    json!(self.read_field(kind, id, VOLCENGINE_AUTH_MODE_ACCOUNT).await?.unwrap_or_default()),
+                );
+                map.insert(
+                    "volcengineResourceID".into(),
+                    json!(self.read_field(kind, id, VOLCENGINE_RESOURCE_ID_ACCOUNT).await?.unwrap_or_default()),
+                );
+            }
+        }
+        Ok(obj)
     }
     async fn control_snapshot(&self) -> Result<Value, BackendError> {
         if !self.developer_mode {
@@ -711,8 +761,241 @@ impl Host {
                 let _ = selection.cancel(Some(session)).await;
                 Ok(json!({"text":result?}))
             }
+            ControlAction::ModeBCloudAsrRuntimeConfig => {
+                self.mode_b_cloud_asr_runtime_config().await
+            }
+            ControlAction::RecordExternalHistory { entries } => {
+                self.record_external_history(entries)
+            }
             ControlAction::Unknown => Err(invalid("unknown control action")),
         }
+    }
+    async fn mode_b_cloud_asr_runtime_config(&self) -> Result<Value, BackendError> {
+        use openless_core::asr::soniox::{
+            normalize_language_hints, DEFAULT_ENDPOINT as SONIOX_ENDPOINT,
+            DEFAULT_MODEL as SONIOX_MODEL,
+        };
+        use openless_core::asr::volcengine::{
+            VolcengineAuthMode, VolcengineCredentials, VolcengineService,
+        };
+        use openless_core::shared_types::effective_pipeline_mode;
+
+        if !self.developer_mode {
+            return Ok(json!({ "enabled": false }));
+        }
+        let prefs = self.backend.get_preferences();
+        if effective_pipeline_mode(prefs.multimodal_pipeline_enabled, prefs.pipeline_mode)
+            != PipelineMode::Traditional
+        {
+            return Ok(json!({ "enabled": false }));
+        }
+        let active_id = self.backend.active_provider(ProviderSlot::Asr).await?;
+        let Some(channel) = self
+            .backend
+            .list_channels(ChannelKind::Asr)
+            .await?
+            .into_iter()
+            .find(|c| c.id == active_id && c.enabled)
+        else {
+            return Ok(json!({ "enabled": false }));
+        };
+
+        let endpoint = self
+            .read_field(ProviderKind::Asr, &channel.id, ASR_ENDPOINT_ACCOUNT)
+            .await?
+            .unwrap_or_default();
+        let model = self
+            .read_field(ProviderKind::Asr, &channel.id, ASR_MODEL_ACCOUNT)
+            .await?
+            .unwrap_or_default();
+
+        match channel.provider_type.as_str() {
+            "soniox" => {
+                let api_key = self
+                    .read_field(ProviderKind::Asr, &channel.id, ASR_API_KEY_ACCOUNT)
+                    .await?
+                    .unwrap_or_default();
+                let trimmed_key = api_key.trim();
+                if trimmed_key.is_empty() {
+                    return Ok(json!({ "enabled": false }));
+                }
+                let normalized_endpoint = if endpoint.trim().is_empty() {
+                    SONIOX_ENDPOINT.to_string()
+                } else {
+                    endpoint.trim().to_string()
+                };
+                let normalized_model = if model.trim().is_empty() {
+                    SONIOX_MODEL.to_string()
+                } else {
+                    model.trim().to_string()
+                };
+                let language_hints = normalize_language_hints(&prefs.working_languages);
+                Ok(json!({
+                    "enabled": true,
+                    "provider": "soniox",
+                    "endpoint": normalized_endpoint,
+                    "model": normalized_model,
+                    "apiKey": trimmed_key,
+                    "languageHints": language_hints,
+                }))
+            }
+            "volcengine" => {
+                let service_raw = self
+                    .read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_SERVICE_ACCOUNT)
+                    .await?
+                    .unwrap_or_default();
+                let service =
+                    VolcengineService::parse(&service_raw).unwrap_or(VolcengineService::Standard);
+                let auth_raw = self
+                    .read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_AUTH_MODE_ACCOUNT)
+                    .await?
+                    .unwrap_or_default();
+                let auth_mode = service.auth_mode(VolcengineAuthMode::parse(&auth_raw));
+                let app_id = self
+                    .read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_APP_KEY_ACCOUNT)
+                    .await?
+                    .unwrap_or_default();
+                let secret = match auth_mode {
+                    VolcengineAuthMode::AppIdToken => self
+                        .read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_ACCESS_KEY_ACCOUNT)
+                        .await?
+                        .unwrap_or_default(),
+                    VolcengineAuthMode::ApiKey => {
+                        let primary = self
+                            .read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_API_KEY_ACCOUNT)
+                            .await?
+                            .unwrap_or_default();
+                        if primary.trim().is_empty() {
+                            self.read_field(ProviderKind::Asr, &channel.id, ASR_API_KEY_ACCOUNT)
+                                .await?
+                                .unwrap_or_default()
+                        } else {
+                            primary
+                        }
+                    }
+                };
+                let resource_id = VolcengineCredentials::resolve_resource_id(
+                    self.read_field(ProviderKind::Asr, &channel.id, VOLCENGINE_RESOURCE_ID_ACCOUNT)
+                        .await?,
+                );
+                let creds = VolcengineCredentials {
+                    service,
+                    auth_mode: auth_mode.clone(),
+                    app_id: app_id.trim().to_string(),
+                    access_token: secret.trim().to_string(),
+                    resource_id: resource_id.clone(),
+                };
+                if !creds.auth_ok() {
+                    return Ok(json!({ "enabled": false }));
+                }
+                let service_str = match service {
+                    VolcengineService::Standard => "standard",
+                    VolcengineService::AgentPlan => "agent_plan",
+                };
+                let normalized_model = if model.trim().is_empty() {
+                    openless_core::provider_rules::volc_resource_history_label(&resource_id)
+                        .unwrap_or_else(|| "bigmodel".to_string())
+                } else {
+                    model.trim().to_string()
+                };
+                Ok(json!({
+                    "enabled": true,
+                    "provider": "volcengine",
+                    "endpoint": endpoint.trim(),
+                    "model": normalized_model,
+                    "apiKey": creds.access_token,
+                    "languageHints": Vec::<String>::new(),
+                    "volcengineService": service_str,
+                    "volcengineAuthMode": auth_mode.as_str(),
+                    "volcengineAppId": creds.app_id,
+                    "volcengineResourceId": creds.resource_id,
+                }))
+            }
+            _ => Ok(json!({ "enabled": false })),
+        }
+    }
+    fn record_external_history(
+        &self,
+        entries: Vec<ExternalHistoryEntryInput>,
+    ) -> Result<Value, BackendError> {
+        use openless_core::types::{DictationSession, HistoryInsertStatus, HistorySource};
+
+        if entries.len() > 32 {
+            return Err(invalid("too many external history entries"));
+        }
+        let prefs = self.backend.get_preferences();
+        let existing_ids: std::collections::HashSet<String> = self
+            .backend
+            .list_history()?
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+        let mut recorded = 0usize;
+        for entry in entries {
+            let trimmed_text = entry.text.trim();
+            if trimmed_text.is_empty() || trimmed_text.len() > 256 * 1024 {
+                continue;
+            }
+            let id = Uuid::parse_str(entry.id.trim())
+                .map(|u| u.to_string())
+                .map_err(|_| invalid("invalid external history id"))?;
+            let created_at = entry.created_at.trim();
+            if created_at.is_empty() || created_at.len() > 64 {
+                return Err(invalid("invalid external history timestamp"));
+            }
+            let activity_date = entry.activity_date.trim();
+            if activity_date.len() != 10
+                || !activity_date
+                    .bytes()
+                    .enumerate()
+                    .all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+            {
+                return Err(invalid("invalid external history activityDate"));
+            }
+            let already_recorded = existing_ids.contains(&id);
+            let session = DictationSession {
+                id: id.clone(),
+                created_at: created_at.to_string(),
+                source: HistorySource::Voice,
+                raw_transcript: trimmed_text.to_string(),
+                asr_transcript: Some(trimmed_text.to_string()),
+                final_text: trimmed_text.to_string(),
+                mode: PolishMode::Raw,
+                style_pack_id: Some("builtin.raw".to_string()),
+                translation_active: false,
+                polish_source: None,
+                app_bundle_id: entry.app_bundle_id.filter(|v| !v.trim().is_empty()),
+                app_name: entry.app_name.filter(|v| !v.trim().is_empty()),
+                insert_status: HistoryInsertStatus::Inserted,
+                error_code: None,
+                duration_ms: entry.duration_ms,
+                dictionary_entry_count: entry.dictionary_entry_count,
+                has_audio_recording: Some(false),
+                asr_provider: entry.asr_provider.filter(|v| !v.trim().is_empty()),
+                asr_model: entry.asr_model.filter(|v| !v.trim().is_empty()),
+                llm_provider: None,
+                llm_model: None,
+                pipeline_mode: Some("traditional".to_string()),
+                asr_ms: entry.asr_ms,
+                polish_ms: None,
+                references: Vec::new(),
+            };
+            self.backend.upsert_history(
+                session,
+                prefs.history_retention_days,
+                prefs.history_max_entries,
+            )?;
+            if !already_recorded {
+                let chars = trimmed_text.chars().count() as u64;
+                let _ = self.backend.record_activity(
+                    activity_date,
+                    chars,
+                    entry.duration_ms.unwrap_or(0),
+                );
+            }
+            recorded += 1;
+        }
+        Ok(json!({ "recorded": recorded }))
     }
     async fn provider_request(
         &self,

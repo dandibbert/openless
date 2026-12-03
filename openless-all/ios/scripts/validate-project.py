@@ -48,11 +48,16 @@ assert extension["NSExtensionAttributes"]["RequestsOpenAccess"] is True
 assert keyboard.get("NSMicrophoneUsageDescription"), "Keyboard extension requires microphone description for Mode 1 WKWebView capture"
 assert keyboard.get("NSSpeechRecognitionUsageDescription"), "Keyboard extension requires speech description for iOS 26 SpeechAnalyzer"
 assert plist("App.entitlements")["com.apple.security.application-groups"] == plist("Keyboard.entitlements")["com.apple.security.application-groups"]
+assert plist("App.entitlements")["keychain-access-groups"] == plist("Keyboard.entitlements")["keychain-access-groups"]
 assert not (root / "RecordingWidget").exists(), "RecordingWidget source directory should be deleted"
+url_session_allowed = {root / "Keyboard/Voice/KeyboardCloudASRRecognizer.swift"}
 for source_dir in [root / "Keyboard", root / "PlatformShared"]:
     for path in source_dir.rglob("*.swift"):
         text = path.read_text()
-        assert all(item not in text for item in ["AVAudioEngine", "URLSession", "UIApplication.shared"]), f"Forbidden extension API in {path}"
+        forbidden = ["AVAudioEngine", "UIApplication.shared"]
+        if path not in url_session_allowed:
+            forbidden.append("URLSession")
+        assert all(item not in text for item in forbidden), f"Forbidden extension API in {path}"
 canonical = root.parent / "app/src-tauri/icons"
 brand = root / "Resources/Brand.xcassets/OpenLessBrand.imageset/OpenLessBrand.png"
 # The in-product mark must be transparent; SpringBoard uses a separate opaque tile.

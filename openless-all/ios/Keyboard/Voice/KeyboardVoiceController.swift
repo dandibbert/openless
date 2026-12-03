@@ -39,7 +39,12 @@ final class KeyboardVoiceController {
   private var localRecognizer: (any KeyboardAudioRecognizer)?
   private var localSessionID: UUID?
   private var localTarget: InputTarget?
+  private var localStartTask: Task<Void, Never>?
   private var localStopTask: Task<Void, Never>?
+  private var localStartedAtUptime: TimeInterval = 0
+  private var localASRProvider = "apple-speech"
+  private var localASRModel = "apple-speech"
+  private var localTermCount: UInt32 = 0
 
   // Mode A (PiP + Main App on-demand)
   private var remoteSessionID: UUID?
@@ -183,20 +188,40 @@ final class KeyboardVoiceController {
   }
 
   private func startModeBWebView(language: KeyboardLanguage, target: InputTarget?, hostView: UIView) {
+    localStartTask?.cancel(); localStartTask = nil
     localStopTask?.cancel(); localStopTask = nil
     let sessionID = UUID()
     localSessionID = sessionID
     localTarget = target
+    localStartedAtUptime = ProcessInfo.processInfo.systemUptime
     hasActiveSession = true
     captureReady = false
     callbacks.onElapsedChanged(0)
     setPhase(.starting)
     callbacks.onPartialTranscript("")
 
-    let recognizer = KeyboardSpeechRecognizerFactory.make()
+    let recognizer: any KeyboardAudioRecognizer
+    do {
+      if let cloudConfig = try ModeBCloudASRKeychain.load(appGroupIdentifier: SharedContainer.identifier) {
+        let terms = loadConfirmedVocabularyPhrases()
+        let built = KeyboardCloudASRRecognizerFactory.make(config: cloudConfig, terms: terms)
+        recognizer = built.0
+        localASRProvider = built.provider
+        localASRModel = built.model
+        localTermCount = built.termCount
+      } else {
+        recognizer = KeyboardSpeechRecognizerFactory.make()
+        localASRProvider = "apple-speech"
+        localASRModel = "apple-speech"
+        localTermCount = 0
+      }
+    } catch {
+      failLocalSession(error.localizedDescription)
+      return
+    }
     localRecognizer = recognizer
 
-    Task { @MainActor [weak self] in
+    localStartTask = Task { @MainActor [weak self] in
       guard let self, self.localSessionID == sessionID else { return }
       do {
         try await recognizer.start(
@@ -215,6 +240,7 @@ final class KeyboardVoiceController {
           return
         }
         self.webViewCapture.start(in: hostView)
+      } catch is CancellationError {
       } catch {
         guard self.localSessionID == sessionID else { return }
         self.failLocalSession(error.localizedDescription)
@@ -226,9 +252,16 @@ final class KeyboardVoiceController {
     guard let sessionID = localSessionID, localStopTask == nil else { return }
     setPhase(.processing)
     let target = localTarget
+    let startedAt = localStartedAtUptime
+    let provider = localASRProvider
+    let model = localASRModel
+    let termCount = localTermCount
+    let startTask = localStartTask
 
     localStopTask = Task { @MainActor [weak self] in
       guard let self else { return }
+      await startTask?.value
+      guard self.localSessionID == sessionID else { return }
       await self.webViewCapture.stopAndDrain()
       guard self.localSessionID == sessionID else { return }
 
@@ -240,9 +273,24 @@ final class KeyboardVoiceController {
         self.finishLocalSession()
         if !text.isEmpty {
           _ = self.callbacks.onInsertText(text, target)
+          let elapsedMs = UInt64(max(0, (ProcessInfo.processInfo.systemUptime - startedAt) * 1000))
+          let stamps = ModeBHistoryEntry.makeTimestampStrings()
+          let entry = ModeBHistoryEntry(
+            createdAt: stamps.createdAt,
+            activityDate: stamps.activityDate,
+            text: text,
+            durationMs: elapsedMs,
+            asrMs: elapsedMs,
+            dictionaryEntryCount: termCount,
+            asrProvider: provider,
+            asrModel: model
+          )
+          try? self.mailbox?.enqueueModeBHistory(entry)
+          SharedContainer.post(SharedContainer.voiceStateNotification)
         } else {
           self.callbacks.onNotice("未识别到语音内容，请重试。")
         }
+      } catch is CancellationError {
       } catch {
         guard self.localSessionID == sessionID else { return }
         self.failLocalSession(error.localizedDescription)
@@ -250,7 +298,18 @@ final class KeyboardVoiceController {
     }
   }
 
+  private func loadConfirmedVocabularyPhrases() -> [String] {
+    guard let mailbox,
+      let snapshot = try? mailbox.value(VocabularySnapshot.self, for: VocabularySnapshot.mailboxKey),
+      (try? snapshot.validate()) != nil
+    else {
+      return []
+    }
+    return snapshot.entries.map(\.phrase)
+  }
+
   private func cancelModeBWebView() {
+    localStartTask?.cancel(); localStartTask = nil
     localStopTask?.cancel(); localStopTask = nil
     localSessionID = nil
     localTarget = nil
@@ -269,6 +328,7 @@ final class KeyboardVoiceController {
   }
 
   private func finishLocalSession() {
+    localStartTask = nil
     localStopTask = nil
     localSessionID = nil
     localTarget = nil
