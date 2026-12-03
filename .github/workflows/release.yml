@@ -28,6 +28,11 @@ on:
         type: string
         required: false
         default: ''
+      macos_arm_runner:
+        description: macOS ARM64 runner (fallback to xcode-27 when hosted macos-latest pool is saturated)
+        type: choice
+        options: [macos-latest, xcode-27]
+        default: macos-latest
 
 permissions:
   contents: read
@@ -147,6 +152,7 @@ jobs:
       upload_appgallery: true
       smoke: true
       source_ref: ${{ needs.preflight.outputs.tag_sha }}
+      macos_arm_runner: ${{ inputs.macos_arm_runner || 'macos-latest' }}
       release_signing: true
     secrets: inherit
 
