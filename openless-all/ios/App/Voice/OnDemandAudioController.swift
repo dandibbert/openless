@@ -226,15 +226,10 @@ final class OnDemandAudioController {
     let genLock = captureGenerationLock
     let continuation = continuationRef
 
+    let tapBlock = Self.makeTapBlock(activeGen: activeGen, genLock: genLock, continuation: continuation)
     var tapError: NSError?
     let tapInstalled = OLCatchObjCException({
-      inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, _ in
-        let matches = genLock.withLock { $0 == activeGen }
-        guard matches else { return }
-        if let packet = try? AudioPacket(copying: buffer) {
-          continuation?.yield(packet)
-        }
-      }
+      inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil, block: tapBlock)
     }, &tapError)
 
     guard tapInstalled else {
@@ -304,6 +299,20 @@ final class OnDemandAudioController {
   }
 
   // MARK: - Internal Helpers
+
+  private nonisolated static func makeTapBlock(
+    activeGen: UInt64,
+    genLock: OSAllocatedUnfairLock<UInt64>,
+    continuation: AsyncStream<AudioPacket>.Continuation?
+  ) -> AVAudioNodeTapBlock {
+    { buffer, _ in
+      let matches = genLock.withLock { $0 == activeGen }
+      guard matches else { return }
+      if let packet = try? AudioPacket(copying: buffer) {
+        continuation?.yield(packet)
+      }
+    }
+  }
 
   private func cleanupFailedStart() async {
     captureGenerationLock.withLock { $0 &+= 1 }

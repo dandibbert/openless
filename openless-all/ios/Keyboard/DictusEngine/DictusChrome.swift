@@ -29,9 +29,11 @@ extension Color {
     )
   }
 
-  init(light: Color, dark: Color) {
+  nonisolated init(light: Color, dark: Color) {
+    let lightUI = UIColor(light)
+    let darkUI = UIColor(dark)
     self.init(uiColor: UIColor { traits in
-      traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
+      traits.userInterfaceStyle == .dark ? darkUI : lightUI
     })
   }
 }

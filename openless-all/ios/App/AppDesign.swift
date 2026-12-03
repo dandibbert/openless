@@ -2,122 +2,52 @@ import OpenLessShared
 import SwiftUI
 import UIKit
 
+private nonisolated enum DynamicColorPalette {
+  private static func rgba(
+    dark: (CGFloat, CGFloat, CGFloat, CGFloat),
+    light: (CGFloat, CGFloat, CGFloat, CGFloat)
+  ) -> UIColor {
+    UIColor { traits in
+      let c = traits.userInterfaceStyle == .dark ? dark : light
+      return UIColor(red: c.0 / 255, green: c.1 / 255, blue: c.2 / 255, alpha: c.3)
+    }
+  }
+
+  static let accent = rgba(dark: (10, 132, 255, 1), light: (43, 94, 237, 1))
+  static let accentSoft = rgba(dark: (10, 132, 255, 0.16), light: (43, 94, 237, 0.10))
+  static let canvas = rgba(dark: (0, 0, 0, 1), light: (236, 238, 242, 1))
+  static let surface = rgba(dark: (28, 28, 30, 1), light: (248, 249, 251, 1))
+  static let surfaceSecondary = rgba(dark: (44, 44, 46, 1), light: (227, 230, 236, 1))
+  static let surfaceTertiary = rgba(dark: (58, 58, 60, 1), light: (213, 217, 226, 1))
+  static let ink = rgba(dark: (255, 255, 255, 1), light: (17, 24, 39, 1))
+  static let inkSecondary = rgba(dark: (235, 235, 245, 0.60), light: (31, 41, 55, 0.62))
+  static let inkTertiary = rgba(dark: (235, 235, 245, 0.30), light: (31, 41, 55, 0.36))
+  static let cardBorder = rgba(dark: (255, 255, 255, 0.08), light: (15, 23, 42, 0.08))
+  static let separator = rgba(dark: (84, 84, 88, 0.65), light: (31, 41, 55, 0.14))
+  static let success = rgba(dark: (48, 209, 88, 1), light: (52, 199, 89, 1))
+  static let danger = rgba(dark: (255, 69, 58, 1), light: (255, 59, 48, 1))
+  static let teal = rgba(dark: (64, 203, 224, 1), light: (48, 176, 199, 1))
+}
+
 /// Unified design tokens aligned with `docs/design/mobile-design-summary.md` and
 /// `docs/design/mobile-ui-wireframe.html` (Apple Liquid Glass + Flat 2D Dark Mode).
 enum AppDesign {
   // MARK: - Brand & Semantic Colors
 
-  static var accent: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 10 / 255, green: 132 / 255, blue: 255 / 255, alpha: 1) // #0A84FF
-        : UIColor(red: 43 / 255, green: 94 / 255, blue: 237 / 255, alpha: 1)  // #2B5EED
-    })
-  }
-
-  static var accentSoft: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 10 / 255, green: 132 / 255, blue: 255 / 255, alpha: 0.16)
-        : UIColor(red: 43 / 255, green: 94 / 255, blue: 237 / 255, alpha: 0.10)
-    })
-  }
-
-  static var canvas: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor.black // Pure flat 2D #000000
-        : UIColor(red: 236 / 255, green: 238 / 255, blue: 242 / 255, alpha: 1) // #ECEEF2
-    })
-  }
-
-  static var surface: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1) // #1C1C1E
-        : UIColor(red: 248 / 255, green: 249 / 255, blue: 251 / 255, alpha: 1) // #F8F9FB
-    })
-  }
-
-  static var surfaceSecondary: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1) // #2C2C2E
-        : UIColor(red: 227 / 255, green: 230 / 255, blue: 236 / 255, alpha: 1) // #E3E6EC
-    })
-  }
-
-  static var surfaceTertiary: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 58 / 255, green: 58 / 255, blue: 60 / 255, alpha: 1) // #3A3A3C
-        : UIColor(red: 213 / 255, green: 217 / 255, blue: 226 / 255, alpha: 1) // #D5D9E2
-    })
-  }
-
-  static var ink: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor.white
-        : UIColor(red: 17 / 255, green: 24 / 255, blue: 39 / 255, alpha: 1) // #111827
-    })
-  }
-
-  static var inkSecondary: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: 0.60)
-        : UIColor(red: 31 / 255, green: 41 / 255, blue: 55 / 255, alpha: 0.62)
-    })
-  }
-
-  static var inkTertiary: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: 0.30)
-        : UIColor(red: 31 / 255, green: 41 / 255, blue: 55 / 255, alpha: 0.36)
-    })
-  }
-
-  static var cardBorder: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor.white.withAlphaComponent(0.08)
-        : UIColor(red: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: 0.08)
-    })
-  }
-
-  static var separator: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 84 / 255, green: 84 / 255, blue: 88 / 255, alpha: 0.65)
-        : UIColor(red: 31 / 255, green: 41 / 255, blue: 55 / 255, alpha: 0.14)
-    })
-  }
-
-  static var success: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 48 / 255, green: 209 / 255, blue: 88 / 255, alpha: 1) // #30D158
-        : UIColor(red: 52 / 255, green: 199 / 255, blue: 89 / 255, alpha: 1) // #34C759
-    })
-  }
-
-  static var danger: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 255 / 255, green: 69 / 255, blue: 58 / 255, alpha: 1) // #FF453A
-        : UIColor(red: 255 / 255, green: 59 / 255, blue: 48 / 255, alpha: 1) // #FF3B30
-    })
-  }
-
-  static var teal: Color {
-    Color(UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 64 / 255, green: 203 / 255, blue: 224 / 255, alpha: 1) // #40CBE0
-        : UIColor(red: 48 / 255, green: 176 / 255, blue: 199 / 255, alpha: 1) // #30B0C7
-    })
-  }
+  static var accent: Color { Color(uiColor: DynamicColorPalette.accent) }
+  static var accentSoft: Color { Color(uiColor: DynamicColorPalette.accentSoft) }
+  static var canvas: Color { Color(uiColor: DynamicColorPalette.canvas) }
+  static var surface: Color { Color(uiColor: DynamicColorPalette.surface) }
+  static var surfaceSecondary: Color { Color(uiColor: DynamicColorPalette.surfaceSecondary) }
+  static var surfaceTertiary: Color { Color(uiColor: DynamicColorPalette.surfaceTertiary) }
+  static var ink: Color { Color(uiColor: DynamicColorPalette.ink) }
+  static var inkSecondary: Color { Color(uiColor: DynamicColorPalette.inkSecondary) }
+  static var inkTertiary: Color { Color(uiColor: DynamicColorPalette.inkTertiary) }
+  static var cardBorder: Color { Color(uiColor: DynamicColorPalette.cardBorder) }
+  static var separator: Color { Color(uiColor: DynamicColorPalette.separator) }
+  static var success: Color { Color(uiColor: DynamicColorPalette.success) }
+  static var danger: Color { Color(uiColor: DynamicColorPalette.danger) }
+  static var teal: Color { Color(uiColor: DynamicColorPalette.teal) }
 
   static var manualGreen: Color {
     Color(red: 36 / 255, green: 168 / 255, blue: 92 / 255)

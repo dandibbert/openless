@@ -1056,6 +1056,23 @@ final class OpenLessUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["设置"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
 
+    let speechSettings = app.buttons["语音设置"].firstMatch
+    if speechSettings.waitForExistence(timeout: 3) {
+      speechSettings.tap()
+      XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+      let backButton = app.navigationBars.buttons.firstMatch
+      if backButton.waitForExistence(timeout: 3) {
+        backButton.tap()
+      }
+    }
+
+    let fab = app.buttons["dockFAB"]
+    if fab.waitForExistence(timeout: 3) {
+      fab.tap()
+      XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+      fab.tap()
+    }
+
     let homeButton = dock.buttons["概览"]
     XCTAssertTrue(homeButton.waitForExistence(timeout: 5))
     homeButton.tap()
