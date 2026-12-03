@@ -7,6 +7,15 @@ on:
       - openless-all/ios/**
       - .github/workflows/ios-dev-ipa.yml
   workflow_dispatch:
+    inputs:
+      run_ui_smoke:
+        description: Run iOS Simulator AppTests + Tab-Switch UI Smoke Test
+        type: boolean
+        default: false
+      run_device_ipa:
+        description: Build Unsigned Device IPA
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -63,6 +72,7 @@ jobs:
 
   ios-device-build:
     name: iOS Unsigned Device IPA
+    if: github.event_name != 'workflow_dispatch' || inputs.run_device_ipa
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -138,3 +148,89 @@ jobs:
         if: always()
         run: |
           rm -rf "${{ runner.temp }}/ios-device" "${{ runner.temp }}/openless-ios-ipa"
+
+  ios-sim-smoke:
+    name: iOS Simulator Smoke Test
+    if: github.event_name == 'workflow_dispatch' && inputs.run_ui_smoke
+    runs-on: xcode-27
+    timeout-minutes: 50
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    defaults:
+      run:
+        working-directory: openless-all/ios
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          targets: aarch64-apple-ios-sim
+      - name: Prepare native build tools and dependencies
+        timeout-minutes: 12
+        run: |
+          xcodebuild -version
+          command -v cmake >/dev/null || brew install cmake
+          bash scripts/bootstrap.sh
+      - name: Prepare verified local speech dependencies
+        timeout-minutes: 10
+        run: bash scripts/bootstrap-local-speech.sh
+      - name: Build Rime, predictions and simulator Core
+        timeout-minutes: 20
+        run: |
+          bash scripts/build-rime.sh host
+          bash scripts/build-rime.sh simulator
+          python3 scripts/build-predictions.py
+          bash scripts/build-core.sh simulator
+      - name: Run OpenLessAppTests & Dock Tab-Switch UI Smoke
+        timeout-minutes: 20
+        env:
+          DERIVED: ${{ runner.temp }}/ios-sim-derived
+          RESULT: ${{ runner.temp }}/ios-sim-smoke.xcresult
+        run: |
+          set -euo pipefail
+          SIM_ID="$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))
+          best = None
+          for rt, devs in sorted(data.get('devices', {}).items(), reverse=True):
+              if 'iOS' not in rt:
+                  continue
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      best = d['udid']
+                      break
+              if best:
+                  break
+          assert best, 'No available iPhone simulator found'
+          print(best)
+          PY
+          )"
+          echo "Using simulator: $SIM_ID"
+          xcrun simctl bootstatus "$SIM_ID" -b
+          GENERATOR="$(bash scripts/resolve-xcodegen.sh)"
+          "$GENERATOR" generate
+          xcodebuild -project OpenLess.xcodeproj -scheme OpenLess -configuration Personal \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -only-testing:OpenLessAppTests \
+            -only-testing:OpenLessUITests/OpenLessUITests/testPrimaryDockTabsAndSettingsSmoke \
+            -resultBundlePath "$RESULT" -derivedDataPath "$DERIVED" \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= test
+      - name: Dump simulator crash reports on failure
+        if: failure()
+        run: |
+          ls -la ~/Library/Logs/DiagnosticReports/ || true
+          for f in ~/Library/Logs/DiagnosticReports/*OpenLess*; do
+            [ -f "$f" ] || continue
+            echo "=== CRASH REPORT: $f ==="
+            head -n 200 "$f"
+          done
+      - name: Upload smoke result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sim-smoke-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ios-sim-smoke.xcresult
+            ~/Library/Logs/DiagnosticReports/*OpenLess*
+          if-no-files-found: ignore
+          retention-days: 7

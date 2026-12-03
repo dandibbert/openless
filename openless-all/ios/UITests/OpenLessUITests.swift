@@ -1032,4 +1032,34 @@ final class OpenLessUITests: XCTestCase {
     XCTAssertFalse(app.buttons["openAccountSettings"].exists)
     capture(app, name: "settings-search-results")
   }
+
+  func testPrimaryDockTabsAndSettingsSmoke() throws {
+    let app = launch()
+    let dock = app.descendants(matching: .any).matching(identifier: "primaryDock").firstMatch
+    XCTAssertTrue(dock.waitForExistence(timeout: 8), app.debugDescription)
+
+    let vocabButton = dock.buttons["词典"]
+    XCTAssertTrue(vocabButton.waitForExistence(timeout: 5))
+    vocabButton.tap()
+    XCTAssertTrue(app.staticTexts["词典"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+
+    let stylesButton = dock.buttons["风格"]
+    XCTAssertTrue(stylesButton.waitForExistence(timeout: 5))
+    stylesButton.tap()
+    XCTAssertTrue(app.staticTexts["风格"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+
+    let settingsButton = dock.buttons["设置"]
+    XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+    settingsButton.tap()
+    XCTAssertTrue(app.staticTexts["设置"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+
+    let homeButton = dock.buttons["概览"]
+    XCTAssertTrue(homeButton.waitForExistence(timeout: 5))
+    homeButton.tap()
+    XCTAssertTrue(app.staticTexts["OpenLess"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
+  }
 }
