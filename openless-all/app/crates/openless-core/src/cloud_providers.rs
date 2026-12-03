@@ -5748,12 +5748,26 @@ mod tests {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let endpoint = format!("ws://{}", listener.local_addr().unwrap());
             let server = tokio::spawn(async move {
+                use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
                 let (socket, _) = listener.accept().await.unwrap();
-                let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+                #[allow(clippy::result_large_err)]
+                let check_request = |req: &Request, resp: Response| {
+                    assert_eq!(
+                        req.headers()
+                            .get("Authorization")
+                            .and_then(|v| v.to_str().ok()),
+                        Some("Bearer soniox-test-key")
+                    );
+                    Ok(resp)
+                };
+                let mut ws = tokio_tungstenite::accept_hdr_async(socket, check_request)
+                    .await
+                    .unwrap();
                 let Message::Text(config_text) = ws.next().await.unwrap().unwrap() else {
                     panic!("expected Soniox config JSON as first frame");
                 };
                 let config: serde_json::Value = serde_json::from_str(&config_text).unwrap();
+                assert!(config.get("api_key").is_none());
                 while let Some(Ok(frame)) = ws.next().await {
                     if matches!(frame, Message::Text(ref t) if t.is_empty()) {
                         break;

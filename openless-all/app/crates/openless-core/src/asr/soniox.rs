@@ -1,11 +1,13 @@
 //! Soniox real-time Speech-to-Text client.
 //!
 //! Uses the Soniox real-time WebSocket protocol
-//! (`wss://stt-rt.soniox.com/transcribe-websocket`): the client sends a single
-//! JSON config message carrying the API key + audio format, then a stream of
-//! binary 16 kHz / 16-bit / mono PCM chunks, then an empty text frame (`""`)
-//! to signal end-of-audio. The server streams back JSON responses describing
-//! an evolving token list (`tokens[].{text, is_final}`) until `finished == true`.
+//! (`wss://stt-rt.soniox.com/transcribe-websocket`): the client authenticates
+//! via the WebSocket handshake `Authorization: Bearer <api_key>` header, sends
+//! a single JSON config message carrying the model + audio format (without
+//! `api_key`), then a stream of binary 16 kHz / 16-bit / mono PCM chunks, then
+//! an empty text frame (`""`) to signal end-of-audio. The server streams back
+//! JSON responses describing an evolving token list (`tokens[].{text, is_final}`)
+//! until `finished == true`.
 //!
 //! Structurally mirrors `bailian.rs` (DashScope realtime WebSocket) so it slots
 //! into the same session / `DeferredAsrBridge` / credential infrastructure.
@@ -188,14 +190,8 @@ impl SonioxStreamingASR {
     }
 
     pub async fn open_session(self: &Arc<Self>) -> Result<(), SonioxASRError> {
-        if self.credentials.api_key.trim().is_empty() {
-            return Err(SonioxASRError::CredentialsMissing);
-        }
-
         let endpoint = self.credentials.normalized_endpoint();
-        let request = endpoint
-            .into_client_request()
-            .map_err(|e| SonioxASRError::ConnectionFailed(e.to_string()))?;
+        let request = build_connect_request(&endpoint, &self.credentials.api_key)?;
 
         let (ws, _resp) = tokio::time::timeout(IO_TIMEOUT, connect_async(request))
             .await
@@ -265,11 +261,10 @@ impl SonioxStreamingASR {
             }
         }));
 
-        // 配置消息必须在任何音频之前发出。
+        // 配置消息必须在任何音频之前发出（认证已通过 WebSocket 握手头完成）。
         send_text(
             &self.writer,
             build_config_message(
-                self.credentials.api_key.trim(),
                 &self.credentials.normalized_model(),
                 &self.credentials.terms,
                 &self.credentials.language_hints,
@@ -622,6 +617,29 @@ pub fn normalize_language_hints(languages: &[String]) -> Vec<String> {
     hints
 }
 
+/// 构造带 `Authorization: Bearer <api_key>` 握手头的 Soniox WebSocket 请求。
+///
+/// 根据 Soniox 2027-01-15 生效的认证迁移要求，API Key 必须在建立连接时通过
+/// `Authorization` 请求头（或协议列表）发送，而不再放在首条 JSON 配置消息中。
+pub fn build_connect_request(
+    endpoint: &str,
+    api_key: &str,
+) -> Result<tokio_tungstenite::tungstenite::http::Request<()>, SonioxASRError> {
+    let api_key = api_key.trim();
+    if api_key.is_empty() {
+        return Err(SonioxASRError::CredentialsMissing);
+    }
+    let mut request = endpoint
+        .into_client_request()
+        .map_err(|e| SonioxASRError::ConnectionFailed(e.to_string()))?;
+    let mut authorization = format!("Bearer {api_key}")
+        .parse::<tokio_tungstenite::tungstenite::http::HeaderValue>()
+        .map_err(|_| SonioxASRError::CredentialsMissing)?;
+    authorization.set_sensitive(true);
+    request.headers_mut().insert("Authorization", authorization);
+    Ok(request)
+}
+
 /// 构造 Soniox 初始配置消息。
 ///
 /// - `audio_format: "pcm_s16le"` + `sample_rate: 16000` + `num_channels: 1`
@@ -631,14 +649,8 @@ pub fn normalize_language_hints(languages: &[String]) -> Vec<String> {
 /// - `language_hints`：将用户工作语言经 `language_catalog::asr_language_code`
 ///   映射并去重后传入；未配置有效语言时省略该字段以保留自动识别。
 /// - `context.terms`：把用户词典启用的短语作为领域/专有名词偏置喂给模型。
-pub fn build_config_message(
-    api_key: &str,
-    model: &str,
-    terms: &[String],
-    language_hints: &[String],
-) -> String {
+pub fn build_config_message(model: &str, terms: &[String], language_hints: &[String]) -> String {
     let mut config = json!({
-        "api_key": api_key,
         "model": model,
         "audio_format": "pcm_s16le",
         "sample_rate": 16_000,
@@ -747,10 +759,29 @@ mod tests {
     }
 
     #[test]
+    fn connect_request_sets_sensitive_bearer_authorization_header() {
+        let request = build_connect_request(DEFAULT_ENDPOINT, "  sk-test  ").unwrap();
+        assert_eq!(request.headers()["Authorization"], "Bearer sk-test");
+        assert!(request.headers()["Authorization"].is_sensitive());
+
+        assert!(matches!(
+            build_connect_request(DEFAULT_ENDPOINT, "   "),
+            Err(SonioxASRError::CredentialsMissing)
+        ));
+        assert!(matches!(
+            build_connect_request(DEFAULT_ENDPOINT, "bad\nkey"),
+            Err(SonioxASRError::CredentialsMissing)
+        ));
+    }
+
+    #[test]
     fn config_message_has_required_fields() {
-        let msg = build_config_message("sk-test", "stt-rt-v5", &[], &[]);
+        let msg = build_config_message("stt-rt-v5", &[], &[]);
         let v: Value = serde_json::from_str(&msg).unwrap();
-        assert_eq!(v["api_key"], "sk-test");
+        assert!(
+            v.get("api_key").is_none(),
+            "api_key must be sent via Authorization header, not in start message"
+        );
         assert_eq!(v["model"], "stt-rt-v5");
         assert_eq!(v["audio_format"], "pcm_s16le");
         assert_eq!(v["sample_rate"], 16_000);
@@ -770,7 +801,7 @@ mod tests {
             "  ".to_string(),
             "Zyrtec".to_string(),
         ];
-        let msg = build_config_message("k", "stt-rt-v5", &terms, &[]);
+        let msg = build_config_message("stt-rt-v5", &terms, &[]);
         let v: Value = serde_json::from_str(&msg).unwrap();
         let context_terms = v["context"]["terms"].as_array().unwrap();
         // 空白项被过滤
@@ -790,13 +821,13 @@ mod tests {
             "  ".to_string(),
             "日本語".to_string(),
         ];
-        let msg = build_config_message("k", "stt-rt-v6", &[], &languages);
+        let msg = build_config_message("stt-rt-v6", &[], &languages);
         let v: Value = serde_json::from_str(&msg).unwrap();
         assert_eq!(v["language_hints"], json!(["zh", "en", "ja"]));
 
         // 仅含无效/空白语言时同样省略 language_hints，保留自动识别。
         let invalid_only = vec!["".to_string(), "  ".to_string(), "Klingon".to_string()];
-        let msg_invalid = build_config_message("k", "stt-rt-v6", &[], &invalid_only);
+        let msg_invalid = build_config_message("stt-rt-v6", &[], &invalid_only);
         let v_invalid: Value = serde_json::from_str(&msg_invalid).unwrap();
         assert!(v_invalid.get("language_hints").is_none());
     }
@@ -1086,19 +1117,35 @@ mod tests {
 
     #[tokio::test]
     async fn idle_audio_gap_sends_keepalive_without_ending_session() {
+        use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut credentials = creds();
         credentials.endpoint = format!("ws://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
-            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            #[allow(clippy::result_large_err)]
+            let check_request = |req: &Request, resp: Response| {
+                assert_eq!(
+                    req.headers()
+                        .get("Authorization")
+                        .and_then(|v| v.to_str().ok()),
+                    Some("Bearer sk-test")
+                );
+                Ok(resp)
+            };
+            let mut ws = tokio_tungstenite::accept_hdr_async(socket, check_request)
+                .await
+                .unwrap();
             let Message::Text(config) = ws.next().await.unwrap().unwrap() else {
                 panic!("expected config");
             };
-            assert!(serde_json::from_str::<Value>(&config)
-                .unwrap()
-                .get("api_key")
-                .is_some());
+            assert!(
+                serde_json::from_str::<Value>(&config)
+                    .unwrap()
+                    .get("api_key")
+                    .is_none(),
+                "start message must omit deprecated api_key field"
+            );
             let Message::Text(keepalive) = ws.next().await.unwrap().unwrap() else {
                 panic!("expected keepalive");
             };
