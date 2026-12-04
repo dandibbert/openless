@@ -797,7 +797,11 @@ final class AppController: ObservableObject {
     coreReady = false; speechPrepared = false; errorMessage = nil
     keyboardVoiceCapabilities = nil
     if !enabled {
-      try? ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+      try? ModeBCloudASRKeychain.save(
+        nil,
+        appGroupIdentifier: SharedContainer.identifier,
+        fallbackMailbox: mailbox ?? (try? SharedContainer.openMailbox())
+      )
       modeBCloudASRProvider = nil
     }
     developerMode = enabled
@@ -913,8 +917,13 @@ final class AppController: ObservableObject {
   }
 
   private func syncModeBCloudASRKeychain() async {
+    let sharedMailbox = mailbox ?? (try? SharedContainer.openMailbox())
     guard let core, coreReady, !restarting else {
-      try? ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+      try? ModeBCloudASRKeychain.save(
+        nil,
+        appGroupIdentifier: SharedContainer.identifier,
+        fallbackMailbox: sharedMailbox
+      )
       modeBCloudASRProvider = nil
       return
     }
@@ -939,7 +948,11 @@ final class AppController: ObservableObject {
         let provider = ModeBCloudASRProvider(rawValue: rawProvider),
         let apiKey = decoded.apiKey
       else {
-        try ModeBCloudASRKeychain.save(nil, appGroupIdentifier: SharedContainer.identifier)
+        try ModeBCloudASRKeychain.save(
+          nil,
+          appGroupIdentifier: SharedContainer.identifier,
+          fallbackMailbox: sharedMailbox
+        )
         modeBCloudASRProvider = nil
         return
       }
@@ -954,7 +967,11 @@ final class AppController: ObservableObject {
         volcengineAppID: decoded.volcengineAppId ?? "",
         volcengineResourceID: decoded.volcengineResourceId ?? ""
       )
-      try ModeBCloudASRKeychain.save(config, appGroupIdentifier: SharedContainer.identifier)
+      try ModeBCloudASRKeychain.save(
+        config,
+        appGroupIdentifier: SharedContainer.identifier,
+        fallbackMailbox: sharedMailbox
+      )
       modeBCloudASRProvider = config.isConfigured ? provider : nil
     } catch is CancellationError {
     } catch {

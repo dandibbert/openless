@@ -84,6 +84,53 @@ struct VoiceSettingsView: View {
         }
         .buttonStyle(.plain)
         .disabled(controller.preparing)
+
+        FlatRowDivider()
+
+        Button {
+          AppHaptics.selection()
+          if controller.developerMode {
+            router.push(.developerMode)
+          } else {
+            dialogAPI.confirm(
+              title: "开启云端语音与大模型配置",
+              message: "将重载核心以启用 Soniox、火山引擎 Seed-ASR 及自定义大模型配置。",
+              confirmTitle: "开启并前往",
+              destructive: false
+            ) {
+              Task {
+                await controller.reloadDeveloperMode(true)
+                if controller.developerMode {
+                  router.push(.developerMode)
+                }
+              }
+            }
+          }
+        } label: {
+          HStack {
+            VStack(alignment: .leading, spacing: 2) {
+              Text("配置云端 ASR / 提供商")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppDesign.ink)
+              Text(
+                controller.developerMode
+                  ? "管理 Soniox、火山引擎 Seed-ASR 与大模型"
+                  : "启用并配置 Soniox、火山引擎 Seed-ASR 等自定义模型"
+              )
+              .font(.caption)
+              .foregroundStyle(AppDesign.inkSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(AppDesign.inkTertiary)
+          }
+          .padding(.horizontal, 16)
+          .padding(.vertical, 12)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(controller.restarting)
       }
     }
   }

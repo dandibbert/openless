@@ -202,7 +202,11 @@ final class KeyboardVoiceController {
 
     let recognizer: any KeyboardAudioRecognizer
     do {
-      if let cloudConfig = try ModeBCloudASRKeychain.load(appGroupIdentifier: SharedContainer.identifier) {
+      let sharedMailbox = mailbox ?? (try? SharedContainer.openMailbox())
+      if let cloudConfig = try ModeBCloudASRKeychain.load(
+        appGroupIdentifier: SharedContainer.identifier,
+        fallbackMailbox: sharedMailbox
+      ) {
         let terms = loadConfirmedVocabularyPhrases()
         let built = KeyboardCloudASRRecognizerFactory.make(config: cloudConfig, terms: terms)
         recognizer = built.0

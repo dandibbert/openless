@@ -26,99 +26,159 @@ public enum ModeBKeychainError: Error, LocalizedError, Equatable, Sendable {
 public enum ModeBCloudASRKeychain: Sendable {
   public static let service = "app.openless.ios.modeb.cloud-asr.v1"
   public static let account = "active"
+  public static let defaultAppGroupIdentifier = "group.app.openless.ios"
+  public static let mailboxFallbackKey = "modeb.cloud_asr.config.v1"
   private static let probeService = "app.openless.ios.team-prefix-probe.v1"
   private static let cachedPrefix = TeamPrefixCache()
+  private static let missingEntitlementStatus: Int32 = -34018
 
-  public static func save(_ config: ModeBCloudASRConfig?, appGroupIdentifier: String) throws {
-    #if canImport(Security)
-    let accessGroup = resolveSharedAccessGroup(appGroupIdentifier: appGroupIdentifier)
+  public static func save(
+    _ config: ModeBCloudASRConfig?,
+    appGroupIdentifier: String,
+    fallbackMailbox: Mailbox? = nil
+  ) throws {
     guard let config, config.isConfigured else {
-      try delete(appGroupIdentifier: appGroupIdentifier, accessGroupOverride: accessGroup)
+      try delete(appGroupIdentifier: appGroupIdentifier, fallbackMailbox: fallbackMailbox)
       return
     }
+
+    #if canImport(Security)
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     let data = try encoder.encode(config)
 
-    var query = baseQuery(accessGroup: accessGroup)
-    let deleteStatus = SecItemDelete(query as CFDictionary)
-    if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
-      throw ModeBKeychainError.osStatus(deleteStatus)
-    }
+    let groups = resolveCandidateAccessGroups(appGroupIdentifier: appGroupIdentifier)
+    var sawMissingEntitlement = groups.isEmpty
 
-    query[kSecValueData] = data
-    query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    let addStatus = SecItemAdd(query as CFDictionary, nil)
-    guard addStatus == errSecSuccess else {
+    for accessGroup in groups {
+      var query = baseQuery(accessGroup: accessGroup)
+      let deleteStatus = SecItemDelete(query as CFDictionary)
+      if deleteStatus == missingEntitlementStatus {
+        sawMissingEntitlement = true
+        continue
+      }
+      if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
+        throw ModeBKeychainError.osStatus(deleteStatus)
+      }
+
+      query[kSecValueData] = data
+      query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      let addStatus = SecItemAdd(query as CFDictionary, nil)
+      if addStatus == errSecSuccess {
+        try? fallbackMailbox?.removeValue(for: mailboxFallbackKey)
+        return
+      }
+      if addStatus == missingEntitlementStatus {
+        sawMissingEntitlement = true
+        continue
+      }
       throw ModeBKeychainError.osStatus(addStatus)
     }
+
+    if let fallbackMailbox {
+      try fallbackMailbox.set(config, for: mailboxFallbackKey)
+      return
+    }
+    throw sawMissingEntitlement ? ModeBKeychainError.osStatus(missingEntitlementStatus) : ModeBKeychainError.unavailable
     #else
+    if let fallbackMailbox {
+      try fallbackMailbox.set(config, for: mailboxFallbackKey)
+      return
+    }
     throw ModeBKeychainError.unavailable
     #endif
   }
 
-  public static func load(appGroupIdentifier: String) throws -> ModeBCloudASRConfig? {
+  public static func load(
+    appGroupIdentifier: String,
+    fallbackMailbox: Mailbox? = nil
+  ) throws -> ModeBCloudASRConfig? {
     #if canImport(Security)
-    let accessGroup = resolveSharedAccessGroup(appGroupIdentifier: appGroupIdentifier)
-    var query = baseQuery(accessGroup: accessGroup)
-    query[kSecReturnData] = kCFBooleanTrue
-    query[kSecMatchLimit] = kSecMatchLimitOne
-
-    var item: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &item)
-    if status == errSecItemNotFound {
-      return nil
-    }
-    guard status == errSecSuccess else {
-      throw ModeBKeychainError.osStatus(status)
-    }
-    guard let data = item as? Data else {
-      return nil
-    }
+    let groups = resolveCandidateAccessGroups(appGroupIdentifier: appGroupIdentifier)
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    let config = try decoder.decode(ModeBCloudASRConfig.self, from: data)
-    return config.isConfigured ? config : nil
+
+    for accessGroup in groups {
+      var query = baseQuery(accessGroup: accessGroup)
+      query[kSecReturnData] = kCFBooleanTrue
+      query[kSecMatchLimit] = kSecMatchLimitOne
+
+      var item: CFTypeRef?
+      let status = SecItemCopyMatching(query as CFDictionary, &item)
+      if status == errSecItemNotFound || status == missingEntitlementStatus {
+        continue
+      }
+      guard status == errSecSuccess else {
+        throw ModeBKeychainError.osStatus(status)
+      }
+      if let data = item as? Data,
+        let config = try? decoder.decode(ModeBCloudASRConfig.self, from: data),
+        config.isConfigured
+      {
+        return config
+      }
+    }
+
+    if let fallback = try fallbackMailbox?.value(ModeBCloudASRConfig.self, for: mailboxFallbackKey),
+      fallback.isConfigured
+    {
+      return fallback
+    }
+    return nil
     #else
+    if let fallback = try fallbackMailbox?.value(ModeBCloudASRConfig.self, for: mailboxFallbackKey),
+      fallback.isConfigured
+    {
+      return fallback
+    }
     throw ModeBKeychainError.unavailable
     #endif
   }
 
-  public static func delete(appGroupIdentifier: String) throws {
+  public static func delete(
+    appGroupIdentifier: String,
+    fallbackMailbox: Mailbox? = nil
+  ) throws {
     #if canImport(Security)
-    let accessGroup = resolveSharedAccessGroup(appGroupIdentifier: appGroupIdentifier)
-    try delete(appGroupIdentifier: appGroupIdentifier, accessGroupOverride: accessGroup)
+    for accessGroup in resolveCandidateAccessGroups(appGroupIdentifier: appGroupIdentifier) {
+      let query = baseQuery(accessGroup: accessGroup)
+      let status = SecItemDelete(query as CFDictionary)
+      if status == errSecSuccess || status == errSecItemNotFound || status == missingEntitlementStatus {
+        continue
+      }
+      throw ModeBKeychainError.osStatus(status)
+    }
+    try fallbackMailbox?.removeValue(for: mailboxFallbackKey)
     #else
+    if let fallbackMailbox {
+      try fallbackMailbox.removeValue(for: mailboxFallbackKey)
+      return
+    }
     throw ModeBKeychainError.unavailable
     #endif
   }
 
   #if canImport(Security)
-  private static func delete(appGroupIdentifier _: String, accessGroupOverride: String?) throws {
-    let query = baseQuery(accessGroup: accessGroupOverride)
-    let status = SecItemDelete(query as CFDictionary)
-    if status != errSecSuccess && status != errSecItemNotFound {
-      throw ModeBKeychainError.osStatus(status)
-    }
-  }
-
-  private static func baseQuery(accessGroup: String?) -> [CFString: Any] {
-    var query: [CFString: Any] = [
+  private static func baseQuery(accessGroup: String) -> [CFString: Any] {
+    [
       kSecClass: kSecClassGenericPassword,
       kSecAttrService: service,
       kSecAttrAccount: account,
+      kSecAttrAccessGroup: accessGroup,
     ]
-    if let accessGroup, !accessGroup.isEmpty {
-      query[kSecAttrAccessGroup] = accessGroup
-    }
-    return query
   }
 
-  private static func resolveSharedAccessGroup(appGroupIdentifier: String) -> String? {
+  private static func resolveCandidateAccessGroups(appGroupIdentifier: String) -> [String] {
+    guard let prefix = resolveTeamPrefix() else { return [] }
+    var groups: [String] = []
     let trimmed = appGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
-    guard let prefix = resolveTeamPrefix() else { return nil }
-    return prefix + trimmed
+    if !trimmed.isEmpty {
+      groups.append(prefix + trimmed)
+    }
+    if trimmed != defaultAppGroupIdentifier {
+      groups.append(prefix + defaultAppGroupIdentifier)
+    }
+    return groups
   }
 
   private static func resolveTeamPrefix() -> String? {

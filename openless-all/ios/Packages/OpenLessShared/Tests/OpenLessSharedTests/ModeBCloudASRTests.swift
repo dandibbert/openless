@@ -183,4 +183,32 @@ struct ModeBCloudASRTests {
     try mailbox.ackModeBHistory(ids: [e1.id])
     #expect(try mailbox.peekModeBHistory() == [e2])
   }
+
+  @Test("Mode B cloud ASR storage falls back to shared App Group Mailbox when Keychain entitlement is unavailable")
+  func modeBStorageFallbackMailbox() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let mailbox = try Mailbox(url: dir.appendingPathComponent("mailbox.sqlite"))
+    let config = ModeBCloudASRConfig(
+      provider: .soniox,
+      endpoint: "",
+      model: "stt-rt-v5",
+      apiKey: "sk-soniox-fallback",
+      languageHints: ["zh", "en"],
+      volcengineService: "standard",
+      volcengineAuthMode: "api_key",
+      volcengineAppID: "",
+      volcengineResourceID: ""
+    )
+
+    try ModeBCloudASRKeychain.save(config, appGroupIdentifier: "", fallbackMailbox: mailbox)
+    let loaded = try ModeBCloudASRKeychain.load(appGroupIdentifier: "", fallbackMailbox: mailbox)
+    #expect(loaded == config)
+
+    try ModeBCloudASRKeychain.save(nil, appGroupIdentifier: "", fallbackMailbox: mailbox)
+    let cleared = try ModeBCloudASRKeychain.load(appGroupIdentifier: "", fallbackMailbox: mailbox)
+    #expect(cleared == nil)
+  }
 }

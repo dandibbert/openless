@@ -91,6 +91,14 @@ public final class Mailbox: @unchecked Sendable {
       return try SharedContract.decode(type, from: blob(stmt, column: 0))
     }
   }
+  public func removeValue(for key: String) throws {
+    try locked {
+      let stmt = try prepare("DELETE FROM state WHERE key=?")
+      defer { sqlite3_finalize(stmt) }
+      bind(key, to: stmt, at: 1)
+      try done(stmt)
+    }
+  }
   public func storeInsertion(_ insertion: InsertionRequest) throws {
     guard insertion.text.utf8.count <= SharedContract.maxTextBytes else {
       throw ContractError.tooLarge
