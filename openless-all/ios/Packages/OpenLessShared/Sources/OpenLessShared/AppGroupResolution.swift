@@ -24,13 +24,50 @@ public enum AppGroupResolution {
     return resigned == configured ? [configured] : [configured, resigned]
   }
 
-  public static func resolve(configured: String, bundleIdentifier: String?, extensionPoint: String?,
-                             containerURL: (String) -> URL?) -> Location? {
-    for identifier in candidates(configured: configured, bundleIdentifier: bundleIdentifier,
-                                 extensionPoint: extensionPoint) {
-      if let directory = containerURL(identifier) { return Location(identifier: identifier, directory: directory) }
+  public static func resolve(
+    configured: String,
+    bundleIdentifier: String?,
+    extensionPoint: String?,
+    entitledGroups: [String] = [],
+    containerURL: (String) -> URL?
+  ) -> Location? {
+    let primary = candidates(
+      configured: configured,
+      bundleIdentifier: bundleIdentifier,
+      extensionPoint: extensionPoint
+    )
+    for identifier in primary {
+      if let directory = containerURL(identifier) {
+        return Location(identifier: identifier, directory: directory)
+      }
     }
-    return nil
+
+    var fallbackSet = Set<String>()
+    for raw in entitledGroups {
+      let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty, !trimmed.contains("*"), !primary.contains(trimmed) else { continue }
+      fallbackSet.insert(trimmed)
+    }
+    let fallbacks = fallbackSet.sorted()
+    guard !fallbacks.isEmpty else { return nil }
+
+    var authorized: [Location] = []
+    for identifier in fallbacks {
+      if let directory = containerURL(identifier) {
+        authorized.append(Location(identifier: identifier, directory: directory))
+      }
+    }
+    guard !authorized.isEmpty else { return nil }
+    if authorized.count > 1,
+      let existing = authorized.first(where: {
+        FileManager.default.fileExists(
+          atPath: $0.directory.appendingPathComponent("ipc/mailbox.sqlite").path
+        )
+      })
+    {
+      return existing
+    }
+    return authorized.first
   }
 
   public struct Location: Equatable, Sendable {

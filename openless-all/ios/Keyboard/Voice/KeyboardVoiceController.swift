@@ -202,10 +202,12 @@ final class KeyboardVoiceController {
 
     let recognizer: any KeyboardAudioRecognizer
     do {
-      let sharedMailbox = mailbox ?? (try? SharedContainer.openMailbox())
+      if mailbox == nil, let opened = try? SharedContainer.openMailbox() {
+        updateMailbox(opened)
+      }
       if let cloudConfig = try ModeBCloudASRKeychain.load(
         appGroupIdentifier: SharedContainer.identifier,
-        fallbackMailbox: sharedMailbox
+        fallbackMailbox: mailbox
       ) {
         let terms = loadConfirmedVocabularyPhrases()
         let built = KeyboardCloudASRRecognizerFactory.make(config: cloudConfig, terms: terms)
@@ -289,6 +291,9 @@ final class KeyboardVoiceController {
             asrProvider: provider,
             asrModel: model
           )
+          if self.mailbox == nil, let opened = try? SharedContainer.openMailbox() {
+            self.updateMailbox(opened)
+          }
           try? self.mailbox?.enqueueModeBHistory(entry)
           SharedContainer.post(SharedContainer.voiceStateNotification)
         } else {

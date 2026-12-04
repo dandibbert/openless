@@ -99,23 +99,38 @@ struct DeveloperChannel: Decodable, Identifiable {
     return try JSONDecoder().decode(T.self, from: data)
   }
   func perform(_ action: [String: Any], changesRuntime: Bool = true) async -> Bool {
-    guard !busy else { return false }
+    await performWithResponse(action, changesRuntime: changesRuntime) != nil
+  }
+
+  func saveChannel(_ payload: [String: Any], kind: String, activateIfNew: Bool) async -> Bool {
+    guard let data = await performWithResponse(payload, changesRuntime: true) else { return false }
+    guard activateIfNew else { return true }
+    struct SavedChannel: Decodable { let channelID: String }
+    guard let saved = try? JSONDecoder().decode(SavedChannel.self, from: data),
+      !saved.channelID.isEmpty
+    else { return true }
+    return await perform(["action": "setActive", "kind": kind, "channelID": saved.channelID])
+  }
+
+  private func performWithResponse(_ action: [String: Any], changesRuntime: Bool) async -> Data? {
+    guard !busy else { return nil }
     let affectsSpeech = changesRuntime && Self.affectsSpeechPreparation(action, currentPipeline: configuration?.preferences.pipelineMode)
     busy = true; error = nil
     defer { busy = false }
+    let data: Data
     do {
       guard let core else { throw DeveloperError.unavailable }
-      _ = try await core.control(action)
+      data = try await core.control(action)
     } catch {
       let message = error.localizedDescription
       await refresh(afterMutation: true)
       if changesRuntime { onConfigurationChange?(affectsSpeech) }
       self.error = "配置可能部分保存，请核对刷新后的状态。\n" + message
-      return false
+      return nil
     }
     await refresh(afterMutation: true)
     if changesRuntime { onConfigurationChange?(affectsSpeech) }
-    return true
+    return data
   }
   nonisolated static func affectsSpeechPreparation(_ action: [String: Any], currentPipeline: String?) -> Bool {
     if let kind = action["kind"] as? String { return kind != "llm" }

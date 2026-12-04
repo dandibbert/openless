@@ -554,10 +554,11 @@ private struct ProviderEditorSheet: View {
     } else if !trimmedKey.isEmpty {
       payload["apiKey"] = trimmedKey
     }
+    let activateNew = (existing == nil && (kind == "asr" || kind == "llm"))
     Task {
-      let ok = await developer.perform(payload)
+      let ok = await developer.saveChannel(payload, kind: kind, activateIfNew: activateNew)
       if ok {
-        dialogAPI.showToast("已保存提供商配置", tone: .success)
+        dialogAPI.showToast(activateNew ? "已保存并启用提供商配置" : "已保存提供商配置", tone: .success)
         dismiss()
       }
     }

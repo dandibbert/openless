@@ -9,6 +9,19 @@ struct VoiceSettingsView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: AppDesign.Space.section) {
+        if !controller.groupAvailable {
+          Text("未检测到共享容器，云端配置与历史记录无法同步到键盘。请检查系统设置中的「允许完全访问」以及签名描述文件的 App Groups。")
+            .font(.footnote)
+            .foregroundStyle(AppDesign.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .flatCard(padding: 12)
+        } else if let err = controller.errorMessage, !err.isEmpty {
+          Text(err)
+            .font(.footnote)
+            .foregroundStyle(AppDesign.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .flatCard(padding: 12)
+        }
         engineSection
         captureModeSection
         audioEnhancementSection
@@ -217,9 +230,12 @@ struct VoiceSettingsView: View {
 
   private var webViewModeSubtitle: String {
     if let provider = controller.modeBCloudASRProvider {
-      return "已启用 \(provider.displayTitle) 零跳转云端听写（自动带入词库热词）"
+      return "已同步云端识别：\(provider.displayTitle)（零跳转，自动带入词库热词）"
     }
-    return "键盘内按需采集，无需跳转主应用"
+    if controller.developerMode, let active = controller.developer.configuration?.activeASR {
+      return "当前键盘回退本机 Apple Speech（\(active.title) 暂未启用 Mode B 直连）"
+    }
+    return "键盘内按需采集（当前使用本机 Apple Speech，无需跳转主应用）"
   }
 
   private var audioEnhancementSection: some View {

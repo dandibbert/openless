@@ -65,7 +65,7 @@ public enum ModeBCloudASRKeychain: Sendable {
       query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
       let addStatus = SecItemAdd(query as CFDictionary, nil)
       if addStatus == errSecSuccess {
-        try? fallbackMailbox?.removeValue(for: mailboxFallbackKey)
+        try? fallbackMailbox?.set(config, for: mailboxFallbackKey)
         return
       }
       if addStatus == missingEntitlementStatus {
@@ -169,14 +169,25 @@ public enum ModeBCloudASRKeychain: Sendable {
   }
 
   private static func resolveCandidateAccessGroups(appGroupIdentifier: String) -> [String] {
-    guard let prefix = resolveTeamPrefix() else { return [] }
+    let prefix = resolveTeamPrefix()
     var groups: [String] = []
-    let trimmed = appGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !trimmed.isEmpty {
-      groups.append(prefix + trimmed)
+    func appendUnique(_ value: String) {
+      let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty, !trimmed.contains("*"), !groups.contains(trimmed) else { return }
+      groups.append(trimmed)
     }
-    if trimmed != defaultAppGroupIdentifier {
-      groups.append(prefix + defaultAppGroupIdentifier)
+
+    let trimmed = appGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let prefix {
+      if !trimmed.isEmpty {
+        appendUnique(prefix + trimmed)
+      }
+      if trimmed != defaultAppGroupIdentifier {
+        appendUnique(prefix + defaultAppGroupIdentifier)
+      }
+    }
+    for explicit in EntitlementInspector.current().keychainAccessGroups {
+      appendUnique(explicit)
     }
     return groups
   }
@@ -202,24 +213,29 @@ public enum ModeBCloudASRKeychain: Sendable {
     let status = SecItemAdd(addQuery as CFDictionary, &result)
     _ = SecItemDelete(base as CFDictionary)
 
-    guard status == errSecSuccess,
+    if status == errSecSuccess,
       let attrs = result as? [CFString: Any],
       let group = attrs[kSecAttrAccessGroup] as? String,
       let dot = group.firstIndex(of: ".")
-    else {
-      return nil
+    {
+      let teamID = String(group[..<dot])
+      // Apple Team ID prefixes are 10 uppercase alphanumeric characters followed by '.'.
+      if teamID.count == 10,
+        teamID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+      {
+        let prefix = teamID + "."
+        cachedPrefix.set(prefix)
+        return prefix
+      }
     }
-    let teamID = String(group[..<dot])
-    // Apple Team ID prefixes are 10 uppercase alphanumeric characters followed by '.'.
-    guard teamID.count == 10,
-      teamID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
-    else {
-      cachedPrefix.set("")
-      return nil
+
+    if let entitlementPrefix = EntitlementInspector.current().teamPrefix {
+      cachedPrefix.set(entitlementPrefix)
+      return entitlementPrefix
     }
-    let prefix = teamID + "."
-    cachedPrefix.set(prefix)
-    return prefix
+
+    cachedPrefix.set("")
+    return nil
   }
   #endif
 }

@@ -14,8 +14,10 @@ enum SharedContainer {
   private static func location() -> AppGroupResolution.Location? {
     locationCache.resolve {
       let point = (Bundle.main.object(forInfoDictionaryKey: "NSExtension") as? [String: Any])?["NSExtensionPointIdentifier"] as? String
+      let entitledGroups = EntitlementInspector.current().applicationGroups
       let result = AppGroupResolution.resolve(configured: configuredIdentifier,
         bundleIdentifier: Bundle.main.bundleIdentifier, extensionPoint: point,
+        entitledGroups: entitledGroups,
         containerURL: { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) })
       if let result {
         logger.info("Shared container resolved: \(result.identifier, privacy: .public)")
