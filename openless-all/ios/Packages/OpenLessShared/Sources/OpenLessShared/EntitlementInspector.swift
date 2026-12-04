@@ -160,7 +160,7 @@ public enum EntitlementInspector: Sendable {
     let plistStartMarkers = ["<?xml", "<plist"].compactMap { $0.data(using: .utf8) }
     guard let startRange = plistStartMarkers.compactMap({ data.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }),
       let endToken = "</plist>".data(using: .utf8),
-      let endRange = data.range(of: endToken, range: startRange.lowerBound..<data.endIndex)
+      let endRange = data.range(of: endToken, options: [], in: startRange.lowerBound..<data.endIndex)
     else {
       return nil
     }
