@@ -561,6 +561,7 @@ impl DictationContext {
                 insertion_preferences,
                 options,
                 insertion,
+                profile.supports_review_before_insert,
             ),
         }
     }
@@ -1639,33 +1640,31 @@ mod tests {
     }
 
     #[test]
-    fn review_before_insert_is_macos_only_and_disables_streaming() {
+    fn review_before_insert_requires_host_support_and_disables_streaming() {
         let pack = builtin_style_pack_for_mode(PolishMode::Raw);
         let prefs = UserPreferences {
             review_before_insert: true,
             streaming_insert: true,
             ..UserPreferences::default()
         };
-        let captured = DictationContext::capture(
-            &prefs,
-            &pack,
-            DictationProviderInvocations::new(
-                ProviderInvocation::for_provider("soniox"),
-                ProviderInvocation::for_provider("deepseek"),
-                ProviderInvocation::for_provider("omni"),
-            ),
-            Vec::new(),
-            Vec::new(),
-            &DictationStartOptions::default(),
-        );
-        assert_eq!(
-            captured.insertion.review_before_insert,
-            cfg!(target_os = "macos")
-        );
-        if cfg!(target_os = "macos") {
-            assert!(!captured.insertion.streaming);
-        } else {
-            assert!(captured.insertion.streaming);
+        for supported in [false, true] {
+            let mut profile = PlatformProfile::portable();
+            profile.supports_review_before_insert = supported;
+            let captured = DictationContext::capture(
+                &prefs,
+                &pack,
+                DictationProviderInvocations::new(
+                    ProviderInvocation::for_provider("soniox"),
+                    ProviderInvocation::for_provider("deepseek"),
+                    ProviderInvocation::for_provider("omni"),
+                ),
+                Vec::new(),
+                Vec::new(),
+                &DictationStartOptions::default(),
+                &profile,
+            );
+            assert_eq!(captured.insertion.review_before_insert, supported);
+            assert_eq!(captured.insertion.streaming, !supported);
         }
     }
 }

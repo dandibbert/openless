@@ -33,6 +33,7 @@ impl DictationInsertionContext {
         insertion_preferences: &UserPreferences,
         options: &crate::DictationStartOptions,
         insertion: crate::InsertionSessionPolicy,
+        supports_review_before_insert: bool,
     ) -> Self {
         use crate::DictationOutputTarget;
         Self {
@@ -57,11 +58,11 @@ impl DictationInsertionContext {
                     | DictationOutputTarget::VoiceEdit
                     | DictationOutputTarget::AskComposer
             ) && insertion_preferences.streaming_insert
-                && !(cfg!(target_os = "macos") && insertion_preferences.review_before_insert),
+                && !(supports_review_before_insert && insertion_preferences.review_before_insert),
             save_streamed_text_to_clipboard: insertion_preferences.streaming_insert_save_clipboard,
             composition_input: insertion.composition_input,
             insert_at_current_cursor: insertion_preferences.insert_at_current_cursor,
-            review_before_insert: cfg!(target_os = "macos") && insertion_preferences.review_before_insert,
+            review_before_insert: supports_review_before_insert && insertion_preferences.review_before_insert,
             restore_clipboard_after_paste: insertion_preferences.restore_clipboard_after_paste,
             paste_shortcut: insertion_preferences.paste_shortcut,
             windows_insertion_mode: insertion_preferences.windows_insertion_mode,

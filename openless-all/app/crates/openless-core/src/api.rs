@@ -18660,7 +18660,7 @@ mod tests {
         assert!(history[0].final_text.is_empty());
         assert_eq!(history[0].has_audio_recording, Some(true));
         let wav =
-            std::fs::read(data_dir.path().join("recordings").join(format!("{id}.wav"))).unwrap();
+            crate::fs_ops::read(data_dir.path().join("recordings").join(format!("{id}.wav"))).unwrap();
         assert_eq!(crate::audio::decode_dictation_wav(&wav).unwrap(), pcm);
         assert!(polisher.inputs().is_empty());
         assert!(!inserter.actions().iter().any(|action| matches!(

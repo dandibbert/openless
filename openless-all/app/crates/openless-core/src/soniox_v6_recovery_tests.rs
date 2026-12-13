@@ -418,8 +418,8 @@ async fn history_retranscribe_recovers_empty_soniox_v6_over_loopback_websocket_a
 
     let archive = InMemoryArchive::new(original_pcm.clone());
     let output = service.retranscribe_archive(archive_request(archive.clone())).await.unwrap();
-    let _ = std::fs::remove_file(dict_path);
-    let _ = std::fs::remove_file(prefs_path);
+    let _ = crate::fs_ops::remove_file(dict_path);
+    let _ = crate::fs_ops::remove_file(prefs_path);
 
     assert_eq!(output.text, "保留开头和结尾的完整重转结果");
     assert_eq!(output.duration_ms, expected_duration_ms);
@@ -1107,8 +1107,8 @@ async fn history_retranscribe_keeps_channel_snapshot_on_mid_flight_switch_and_fa
     release_first.notify_waiters();
 
     let result = task.await.unwrap().unwrap();
-    let _ = std::fs::remove_file(dict_path);
-    let _ = std::fs::remove_file(prefs_path);
+    let _ = crate::fs_ops::remove_file(dict_path);
+    let _ = crate::fs_ops::remove_file(prefs_path);
 
     assert_eq!(result.text, "沿用原配置恢复成功");
     let calls = transcriber.cloud_calls();

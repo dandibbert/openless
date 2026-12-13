@@ -2927,33 +2927,19 @@ impl CoreTextInserter for TauriTextInserter {
     ) -> BoxFuture<'static, Result<Option<String>, BackendError>> {
         let app = self.app.lock().clone();
         Box::pin(async move {
-            #[cfg(target_os = "macos")]
-            {
-                let Some(app) = app else {
-                    return Ok(Some(text));
-                };
-                crate::term_replace_review::request_review(
-                    &app, session_id, text, raw_text, polished,
-                )
-                .await
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = (app, session_id, raw_text, polished);
-                Ok(Some(text))
-            }
+            let Some(app) = app else {
+                return Ok(Some(text));
+            };
+            crate::term_replace_review::request_review(&app, session_id, text, raw_text, polished).await
         })
     }
 
     fn cancel_review_before_insert(&self, session_id: SessionId) -> BoxFuture<'static, ()> {
         let app = self.app.lock().clone();
         Box::pin(async move {
-            #[cfg(target_os = "macos")]
             if let Some(app) = app {
                 crate::term_replace_review::cancel_review_for_session(&app, session_id);
             }
-            #[cfg(not(target_os = "macos"))]
-            let _ = (app, session_id);
         })
     }
 
@@ -3221,7 +3207,6 @@ impl TauriTextInsertionSession {
         }
 
         {
-            #[cfg(target_os = "macos")]
             if self.context.insertion.review_before_insert {
                 use tauri::Manager;
                 crate::term_replace_review::hide_window(&self.app);

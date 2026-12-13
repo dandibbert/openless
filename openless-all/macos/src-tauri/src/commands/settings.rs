@@ -826,7 +826,6 @@ pub async fn app_update_github_fallback<R: tauri::Runtime>(
 }
 
 /// Resolve this fork's latest Beta tag and return mirror + direct endpoints.
-#[cfg(not(mobile))]
 async fn resolve_beta_manifest_endpoints() -> Result<Vec<url::Url>, String> {
     let Some(latest) = fetch_latest_beta_release().await? else {
         return Err("尚未发布过 Beta 版本".to_string());

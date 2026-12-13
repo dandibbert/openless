@@ -74,7 +74,6 @@ mod settings;
 mod sherpa_asr;
 mod siwc;
 mod style_packs;
-#[cfg(not(mobile))]
 mod term_replace_review;
 mod voice_edit;
 
@@ -114,7 +113,6 @@ pub use settings::*;
 pub use sherpa_asr::*;
 pub use siwc::*;
 pub use style_packs::*;
-#[cfg(not(mobile))]
 pub use term_replace_review::*;
 pub use voice_edit::*;
 

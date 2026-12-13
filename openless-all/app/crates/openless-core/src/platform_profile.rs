@@ -79,6 +79,8 @@ pub struct PlatformProfile {
     pub capabilities: PlatformCapabilities,
     /// The host can run Sherpa for automatic cloud ASR fallback.
     pub supports_sherpa_fallback: bool,
+    /// Host supports interactive review of final text before insertion.
+    pub supports_review_before_insert: bool,
     pub default_asr_provider: String,
     pub activity_apps_file: String,
     pub front_app_label_has_bundle_id: bool,
@@ -134,6 +136,7 @@ impl PlatformProfile {
         Self {
             capabilities: PlatformCapabilities::default(),
             supports_sherpa_fallback: false,
+            supports_review_before_insert: false,
             default_asr_provider: "volcengine".into(),
             activity_apps_file: "activity-apps.json".into(),
             front_app_label_has_bundle_id: false,

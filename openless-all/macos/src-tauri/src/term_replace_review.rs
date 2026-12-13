@@ -29,7 +29,7 @@ struct PendingTermReplaceReview {
 #[derive(Default)]
 pub struct TermReplaceReviewState {
     pending: Mutex<Option<PendingTermReplaceReview>>,
-    #[cfg(target_os = "macos")]
+
     last_pre_review_pid: Mutex<Option<i32>>,
 }
 
@@ -51,7 +51,6 @@ impl TermReplaceReviewState {
             .map(|item| item.snapshot.clone())
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn take_last_pre_review_pid(&self) -> Option<i32> {
         self.last_pre_review_pid.lock().take()
     }
@@ -64,13 +63,7 @@ pub(crate) async fn request_review(
     raw_text: String,
     polished: bool,
 ) -> Result<Option<String>, BackendError> {
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (app, session_id, raw_text, polished);
-        Ok(Some(text))
-    }
 
-    #[cfg(target_os = "macos")]
     {
         let state = app.state::<Arc<TermReplaceReviewState>>();
         let pre_review_pid = crate::selection::current_front_app_pid();
@@ -122,7 +115,7 @@ pub(crate) fn submit_review(
             return Err("当前没有待确认的文本替换会话。".into());
         }
         let mut item = guard.take().expect("checked matching review session");
-        #[cfg(target_os = "macos")]
+
         {
             *state.last_pre_review_pid.lock() = item.pre_review_pid;
         }
@@ -180,7 +173,7 @@ pub(crate) fn cancel_review_for_session(app: &AppHandle, session_id: SessionId) 
 }
 
 pub(crate) fn restore_pre_review_focus(app: &AppHandle, pre_review_pid: Option<i32>) {
-    #[cfg(target_os = "macos")]
+
     {
         let self_pid = std::process::id() as i32;
         if let Some(pid) = pre_review_pid {
@@ -193,8 +186,6 @@ pub(crate) fn restore_pre_review_focus(app: &AppHandle, pre_review_pid: Option<i
             }
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, pre_review_pid);
 }
 
 fn ensure_window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -240,7 +231,7 @@ pub(crate) fn show_window(
     snapshot: &TermReplaceReviewSnapshot,
 ) -> Result<(), String> {
     let window = ensure_window(app)?;
-    #[cfg(target_os = "macos")]
+
     {
         let window_clone = window.clone();
         app.run_on_main_thread(move || {
@@ -248,13 +239,6 @@ pub(crate) fn show_window(
             focus_window_macos(&window_clone);
         })
         .map_err(|error| format!("Term replacement review show dispatch failed: {error}"))?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        window
-            .show()
-            .map_err(|error| format!("Term replacement review show failed: {error}"))?;
-        let _ = window.set_focus();
     }
     let _ = app.emit_to(WINDOW_LABEL, "term-replace-review:show", snapshot.clone());
     Ok(())
@@ -266,7 +250,6 @@ pub(crate) fn hide_window(app: &AppHandle) {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn position_on_active_screen_macos(window: &WebviewWindow) {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -325,7 +308,6 @@ fn position_on_active_screen_macos(window: &WebviewWindow) {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn focus_window_macos(window: &WebviewWindow) {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject, Bool};

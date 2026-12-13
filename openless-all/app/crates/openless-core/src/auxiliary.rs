@@ -1375,7 +1375,7 @@ mod tests {
         assert!(service.retranscribe_pcm(vec![1, 0]).await.is_err());
         tokio::task::yield_now().await;
         assert_eq!(transcription.cancel_count(), 1);
-        let _ = std::fs::remove_file(path);
+        let _ = crate::fs_ops::remove_file(path);
     }
 
     #[tokio::test]

@@ -79,7 +79,7 @@ async fn response_json<T: serde::de::DeserializeOwned>(
     request: reqwest::RequestBuilder,
     operation: &str,
 ) -> Result<T, BackendError> {
-    let response = request.send().await.map_err(|_| {
+    let response = request.timeout(Duration::from_secs(45)).send().await.map_err(|_| {
         provider_error(format!("Soniox async {operation}: transport failed"), true)
     })?;
     let status = response.status();
@@ -109,12 +109,7 @@ pub(crate) async fn transcribe(
     terms: &[String],
     languages: &[String],
 ) -> Result<RawTranscript, BackendError> {
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(45))
-        .build()
-        .map_err(|_| provider_error("Soniox async client initialization failed", false))?;
+    let client = crate::net::credential_http_for_url(base);
     transcribe_with_client(&client, base, key, pcm, terms, languages).await
 }
 
