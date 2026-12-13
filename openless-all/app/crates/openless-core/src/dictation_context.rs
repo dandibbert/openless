@@ -1604,6 +1604,7 @@ mod tests {
             Vec::new(),
             Vec::new(),
             &DictationStartOptions::default(),
+            &PlatformProfile::portable(),
         );
         assert!(captured.recording.archive_processed);
 
@@ -1633,6 +1634,7 @@ mod tests {
             Vec::new(),
             Vec::new(),
             &DictationStartOptions::default(),
+            &PlatformProfile::portable(),
         );
         assert!(!raw_only.recording.archive_processed);
         let raw_only_fg = raw_only.with_output_target(DictationOutputTarget::ForegroundApp);
