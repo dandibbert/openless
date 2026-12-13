@@ -10398,7 +10398,6 @@ impl OpenLessBackend {
             self.phase_changed.notify_waiters();
         }
 
-        let mut engine_result = engine_result;
         if context.insertion.enabled && context.insertion.review_before_insert {
             let _ = self.hide_dictation_feedback(session_id);
             let polished = context.uses_llm_polisher()
