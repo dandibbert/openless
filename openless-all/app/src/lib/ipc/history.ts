@@ -28,10 +28,7 @@ export function clearHistory(): Promise<void> {
   return invokeOrMock('clear_history', undefined, () => previewHistory.clear());
 }
 
-/** Reads the data URL (base64) of a session's original microphone WAV.
- *  Call only when session.hasAudioRecording === true, to avoid a useless IPC.
- *  Returns `data:audio/wav;base64,...`, used directly by the frontend `<audio>` and the
- *  export button. */
+/** Returns a session's archived WAV as a `data:audio/wav;base64,...` URL. */
 export function readAudioRecording(sessionId: string): Promise<string> {
   return invokeOrMock('read_audio_recording', { sessionId }, () =>
     previewHistory.readRecording(sessionId),

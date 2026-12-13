@@ -3,6 +3,9 @@
 //! 这里**不包含任何 UI 渲染**：窗口层由宿主进程（当前的 Qt/WebKit 宿主
 //! `openless-linux-web`）负责，本 crate 只提供后端装配与平台能力。
 
+/// Installation data directory chosen at build time.
+pub const INSTALL_DIRECTORY: &str = env!("OPENLESS_BUILD_DIRECTORY");
+
 pub use openless_core::{
     BackendError, BackendErrorCode, BackendEvent, BackendSnapshot, CliDispatchOutcome, CliIntent,
     DictationHotkeyEdge, DictationPhase, DictationStartOptions, EventRecvError, EventSubscription,
@@ -12,7 +15,24 @@ pub use openless_core::{
 
 extern crate self as openless_linux_egui;
 
+pub mod ask_target;
 mod audio;
+mod mpris;
+pub mod notifications;
+pub mod portal_context;
+pub mod activation;
+#[cfg(target_os = "linux")]
+mod capability_matrix;
+#[cfg(target_os = "linux")]
+pub use capability_matrix::matrix as capability_matrix;
+pub mod sandbox_secret;
+mod commit_epoch;
+pub mod foreign_toplevel;
+#[cfg(target_os = "linux")]
+pub mod audio_devices;
+pub mod ibus;
+pub mod remote_desktop;
+pub mod session_lifecycle;
 mod audio_cue;
 mod audio_mute;
 mod audio_player;
@@ -20,6 +40,10 @@ mod backend;
 pub mod local_asr;
 mod capabilities;
 mod credentials;
+#[cfg(target_os = "linux")]
+mod systemd_credentials;
+#[cfg(target_os = "linux")]
+mod secret_backend;
 #[cfg(target_os = "linux")]
 mod passive_secret;
 mod desktop;
@@ -41,7 +65,7 @@ mod global_shortcuts;
 #[cfg(target_os = "linux")]
 mod x11_hotkeys;
 #[cfg(target_os = "linux")]
-pub use active_window::{active_app_metadata, detect_active_input_app, detect_active_program, ActiveApp};
+pub use active_window::{active_app_metadata, detect_active_input_app, detect_active_program, window_inventory, ActiveApp};
 #[cfg(target_os = "linux")]
 pub use clipboard_fallback::{
     clipboard_candidates, clipboard_tool_present, copy_to_system_clipboard, read_primary_selection, ClipboardBackend,
@@ -82,19 +106,21 @@ pub use audio::{list_loopback_devices, start_reference_capture, MicrophoneMonito
 pub use audio_cue::{play_cue_start, play_cue_stop, play_terminal_cue, terminal_start_cue, TerminalCue, CueTone};
 pub use audio_mute::AudioMuteGuard;
 pub use audio_player::ClipPlayer;
-pub use backend::{LinuxBackendBuilder, LinuxBackendRuntime};
+pub use backend::{
+    default_linux_platform_profile, linux_platform_profile, LinuxBackendBuilder, LinuxBackendRuntime,
+};
 pub use capabilities::{
     LinuxCapabilitySnapshot, LinuxDesktopSession, LinuxPlatformApi, ASK_ANYTHING_AVAILABLE,
 };
 pub use credentials::LinuxCredentialStore;
 pub use desktop::{
-    atomic_save, notify, open_external, open_local_file, validate_save_path, AutostartManager,
+    atomic_save, notify, notify_replacing, NotificationHandle, open_external, open_local_file, validate_save_path, AutostartManager,
     DesktopError, Notification,
 };
 #[cfg(target_os = "linux")]
 pub use fcitx5::{prepare_fcitx5, plugin_diagnostics, shortcut_capture_lease};
 pub use fcitx5::{
-    available as fcitx5_available, commit_text as fcitx5_commit_text,
+    available as fcitx5_available, owner as fcitx5_owner, commit_text as fcitx5_commit_text,
     copy_to_clipboard as fcitx5_copy_to_clipboard,
     ensure_plugin_installed as ensure_fcitx5_plugin_installed, reload_fcitx5_if_plugin_updated,
     reload_running_fcitx5, selection_text as fcitx5_selection_text,

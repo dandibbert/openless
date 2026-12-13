@@ -9,8 +9,7 @@ export function AudioCueListener() {
   const audioCueEnabledRef = useRef(true);
   const prevStateRef = useRef<CapsuleState>('idle');
   const { host, os } = getRuntimeEnvironment();
-  const audioCueRuntimeEnabled = host === 'tauri' && os !== 'android';
-  const macNativeCue = host === 'tauri' && os === 'mac';
+  const audioCueRuntimeEnabled = host === 'tauri' && os !== 'android' && os !== 'mac';
 
   useEffect(() => {
     if (!audioCueRuntimeEnabled) return;
@@ -20,7 +19,6 @@ export function AudioCueListener() {
     let preferenceRevision = 0;
 
     void (async () => {
-      // Opening another WebView must never play a cue for an existing session.
       if ((await events.label()) !== 'capsule' || disposed) return;
       owned = true;
       prevStateRef.current = 'idle';
@@ -29,15 +27,7 @@ export function AudioCueListener() {
           preferenceRevision += 1;
           if (next) {
             audioCueEnabledRef.current = next.audioCueOnRecord !== false;
-            if (!audioCueEnabledRef.current) {
-              if (macNativeCue) {
-                void import('@tauri-apps/api/core')
-                  .then(({ invoke }) => invoke('stop_native_audio_cue'))
-                  .catch(() => {});
-              } else {
-                disposeAudioCue();
-              }
-            }
+            if (!audioCueEnabledRef.current) disposeAudioCue();
           }
         }))
       )
@@ -47,23 +37,9 @@ export function AudioCueListener() {
           const previous = prevStateRef.current;
           prevStateRef.current = state;
           if (state === 'recording' && previous !== 'recording') {
-            if (audioCueEnabledRef.current) {
-              if (macNativeCue) {
-                void import('@tauri-apps/api/core')
-                  .then(({ invoke }) => invoke('play_native_audio_cue'))
-                  .catch(() => {});
-              } else {
-                playRecordStartCue();
-              }
-            }
+            if (audioCueEnabledRef.current) playRecordStartCue();
           } else if (state !== 'recording' && previous === 'recording') {
-            if (macNativeCue) {
-              void import('@tauri-apps/api/core')
-                .then(({ invoke }) => invoke('stop_native_audio_cue'))
-                .catch(() => {});
-            } else {
-              stopAudioCue();
-            }
+            stopAudioCue();
           }
         }))
       )
@@ -72,32 +48,16 @@ export function AudioCueListener() {
       const preferences = await getSettings();
       if (!disposed && observed === preferenceRevision) {
         audioCueEnabledRef.current = preferences.audioCueOnRecord !== false;
-        if (!audioCueEnabledRef.current) {
-          if (macNativeCue) {
-            void import('@tauri-apps/api/core')
-              .then(({ invoke }) => invoke('stop_native_audio_cue'))
-              .catch(() => {});
-          } else {
-            disposeAudioCue();
-          }
-        }
+        if (!audioCueEnabledRef.current) disposeAudioCue();
       }
     })().catch(() => {});
 
     return () => {
       disposed = true;
       events.dispose();
-      if (owned) {
-        if (macNativeCue) {
-          void import('@tauri-apps/api/core')
-            .then(({ invoke }) => invoke('stop_native_audio_cue'))
-            .catch(() => {});
-        } else {
-          disposeAudioCue();
-        }
-      }
+      if (owned) disposeAudioCue();
     };
-  }, [audioCueRuntimeEnabled, macNativeCue]);
+  }, [audioCueRuntimeEnabled]);
 
   return null;
 }

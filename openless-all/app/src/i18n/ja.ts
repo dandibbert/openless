@@ -3,9 +3,6 @@ import { siwcJa as siwc } from './siwc';
 import type { zhCN } from './zh-CN';
 import { en } from './en';
 
-// Japanese (Beta) — AI machine translation based; native-speaker review recommended.
-// Structure mirrors zh-CN.ts. When adding new keys, update ja.ts / ko.ts as well
-// (keys not updated fall back to English via ...en).
 import { uiRefinementJa as uiRefinement } from './uiRefinement';
 import { experimentalAsrEn as experimentalAsr } from './experimentalAsr';
 
@@ -1064,13 +1061,14 @@ export const ja: typeof zhCN = {
       },
       structured: {
         name: '明確な構造',
-        desc: '開発の相談、技術的な問題解決、製品への意見を、用語を正確に保って整理します。',
-        sample: '1. トピック 1\na. ポイント\nb. ポイント\n2. トピック 2\na. ポイント\nb. ポイント',
+        desc: '完全な構造化と AI コーディング支援を統合し、誤認識を補正して見出しと番号付き階層に整理します。',
+        sample:
+          '1. 主要目的とモジュール更新\n   (a) 実行フローの分割...\n   (b) 正確なパラメータを保持...',
       },
       formal: {
         name: '正式な表現',
-        desc: '業務コミュニケーションやメール用途向け。よりプロフェッショナルで完成度の高い文体。',
-        sample: 'メール用途では挨拶 / 結びを自動認識します。空疎な定型句は持ち込みません。',
+        desc: '明快な整理と格調ある敬語表現を融合し、敬称と礼節を備えたビジネス文体に整えます。',
+        sample: '適切な敬称と丁寧な敬語表現を用い、礼儀正しく明快な業務連絡・報告文を作成します。',
       },
     },
     pack: {
@@ -1089,7 +1087,7 @@ export const ja: typeof zhCN = {
       uploadIcon: '{{name}} の SVG アイコンをアップロード',
       resetIcon: '既定のアイコンに戻す',
       iconSaved: 'アイコンを保存しました',
-      iconInvalid: '外部リソースを含まない有効な SVG を選択してください（最大 256 KB）。',
+      iconInvalid: '外部リソースを含まない有効な SVG を選択してください（最大 256 KB）。',
       iconSaveFailed: 'アイコンを保存できませんでした。もう一度お試しください。',
 
       selectionListTitle: '選択範囲の推敲スタイル',
@@ -1547,9 +1545,6 @@ export const ja: typeof zhCN = {
       microphoneDialogDesc:
         '声を拾えるマイクを選択してください。メーターが動かない場合は別のマイクを試してください。',
       microphoneMonitorError: '入力レベルの監視に失敗：{{message}}',
-      macosVoiceIsolationTitle:
-        'macOS の「声を分離」が有効なため音声が遮断される場合があります。「標準」に切り替えてください',
-      macosVoiceIsolationAction: 'マイクモードを変更',
       capsuleLabel: '録音カプセル',
       capsuleDesc: '録音 / 転写中、画面下部に半透明のカプセルを表示。',
       capsuleTranscriptLabel: '文字起こしをリアルタイム表示',
@@ -1584,8 +1579,9 @@ export const ja: typeof zhCN = {
         androidEffectsHint: '端末のエコー除去、ノイズ抑制、自動ゲインを使います。',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint: '処理前後の録音スペクトルを比較します。',
-        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
+        spectrumHint:
+          '処理前後の録音スペクトルを比較します。',
+        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: '録音待ち',
         presets: 'Equalizer presets',
         choosePreset: 'Choose a preset',
@@ -1808,6 +1804,8 @@ export const ja: typeof zhCN = {
         '実際にリクエストを送信して設定を確認します。サービスの利用枠を消費する場合があります。設定の保存だけでは確認を実行しません。',
       validationHintOmni:
         'テキストによる接続確認を手動で送信します。サーバーの利用枠を消費する場合があります。',
+      validationHintRealtime:
+        '音声の送信、マイクの起動、応答の生成を行わずに Realtime の接続とモデル設定を確認します。その後、短い録音でディクテーションの品質を確認してください。',
       autoSaveHint: '変更は自動保存されます。設定が終わったら、手動で接続を確認できます。',
       nameHint:
         '同じプロバイダーのチャンネルを区別するための名前です。モデルや接続には影響しません。',
@@ -1863,7 +1861,49 @@ export const ja: typeof zhCN = {
       asrProviderDesc: '切り替えると対応する認証情報が自動選択されます。',
       asrTitle: 'ASR 音声（転写）',
       asrDesc: '録音した音声をテキストに文字起こしします。',
+      realtimeOptions: {
+        bearer: 'Bearer（メインキー）',
+        apiKey: 'API-Key（メインキー）',
+        headers: '追加 Headers のみ',
+        minimal: 'minimal（公開仕様の最低値）',
+        low: 'low',
+        medium: 'medium',
+        high: 'high',
+        xhigh: 'xhigh',
+        authLabel: 'Realtime 認証方式',
+        bearerHint:
+          'メインキーを Authorization: Bearer に設定します。追加 Headers は認証を上書きしません。',
+        apiKeyHint:
+          'メインキーを api-key ヘッダーに設定します。追加 Headers は認証を上書きしません。',
+        headersHint:
+          '明示的に入力した追加 Headers のみを送信します。メインキーは空欄にできます。サービスに必要な認証ヘッダーを下に入力してください。',
+        effortLabel: '推論レベル',
+        effortHint:
+          'Auto はモデルの機能に従います。omit は指定を省略しサービス既定値を使用します。none は公開仕様の列挙値にない実験設定です。低い推論は思考の無効化ではありません。',
+        auto: 'Auto（機能に応じる、既定）',
+        omit: 'omit（サービス既定）',
+        none: 'none（実験）',
+        fallbackLabel: 'none 非対応時に一度だけ low に変更',
+        fallbackHint:
+          'none を明示的に拒否するプロトコル／引数エラーの場合のみ変更します。通信のタイムアウト、利用枠などのエラーでは変更しません。',
+        configError:
+          'Realtime 設定を読み込めないか保存できません。再読み込みまたはこのプロバイダーの設定をリセットしてください。',
+        retry: '再読み込み',
+        reset: '設定をリセット',
+        optionalKey: 'メイン API キー（Headers のみの場合は省略可）',
+        modelCandidates: 'モデル候補を読み込む',
+        modelCandidatesHint:
+          '候補には内蔵一覧またはサービスの応答を使用します。アカウントで利用可能な全モデルの一覧ではありません。選択した設定を検証してください。',
+        openaiNotice:
+          'テキスト出力の OpenAI GA Realtime 互換プロトコルです。16 kHz の録音を連続的に 24 kHz に変換して送信します。既定の API ルートは https://api.openai.com/v1。接続先は同じプロトコルに対応している必要があり、任意の WebSocket には対応しません。',
+        dashscopeNotice:
+          'Qwen 3.5 / 3.8 Realtime のテキスト整形。16 kHz PCM を送信します。既定は wss://dashscope.aliyuncs.com/api-ws/v1/realtime。Qwen 3.8 はワークスペース専用ドメインが必要です。音声専用で、選択テキストの質問などは別途設定したテキストモデルを使います。',
+        legacyNotice:
+          '旧 Qwen3 Realtime のテキスト整形。16 kHz PCM、既定は wss://dashscope.aliyuncs.com/api-ws/v1/realtime。新プロトコルとは別で、OpenAI の推論パラメーターは送りません。テキスト補助機能は別途設定したモデルを使います。',
+      },
       omniTitle: 'マルチモーダルモデル',
+      openaiRealtimeOmniNotice:
+        'テキスト出力の OpenAI GA Realtime 互換プロトコルです。16 kHz の録音を連続的に 24 kHz に変換して送信します。既定の API ルートは https://api.openai.com/v1。接続先は同じプロトコルに対応している必要があり、任意の WebSocket には対応しません。',
       omniDesc:
         '1つのモデルが「プロンプト + 音声」から最終テキストを直接出力します（実験的パイプライン）。',
       pipelineModeLabel: '認識パイプライン',
@@ -1932,6 +1972,9 @@ export const ja: typeof zhCN = {
         asrLocalQwen3C: 'ローカル Qwen3-ASR（C / CPU）',
         asrAppleSpeech: 'Apple 音声認識 (macOS)',
         omniOpenai: 'OpenAI（音声対応）',
+        omniOpenaiRealtime: 'OpenAI GA 互換 Realtime',
+        omniDashscopeRealtime: 'DashScope Realtime（Qwen 3.5 / 3.8）',
+        omniDashscopeRealtimeLegacy: 'DashScope Realtime（旧 Qwen3）',
         omniGemini: 'Google Gemini',
         omniDashscope: 'Alibaba DashScope Omni',
       },
@@ -1956,6 +1999,12 @@ export const ja: typeof zhCN = {
       asrAdvancedEnableItnLabel: '数字正規化 (enable_itn)',
       asrAdvancedEnableItnHint:
         '口頭の数字・単位を算用数字に正規化します（例：「にせんにじゅうろく」→「2026」）。オフにすると元の表記を保持します。',
+      asrAdvancedEnableDdcLabel: '言い淀み除去 (enable_ddc)',
+      asrAdvancedEnableDdcHint:
+        'Volcengine ASR の認識段階でフィラー語・言い淀み・どもりを自動的にフィルタリングします。',
+      asrAdvancedEnableNonstreamLabel: '2パス認識 (enable_nonstream)',
+      asrAdvancedEnableNonstreamHint:
+        'ポーズや発話末尾で非ストリーミングの高精度再認識を行い、認識精度を高めます（発話末尾にわずかな遅延が生じます）。',
       volcengineAppKeyLabel: 'APP ID',
       volcengineAccessKeyLabel: 'Access Token',
       volcengineApiKeyLabel: 'API Key',
@@ -2031,6 +2080,9 @@ export const ja: typeof zhCN = {
       serviceTierLabel: 'Ark 低レイテンシ推論（fast）',
       serviceTierHint:
         '対応する Ark モデルでのみ利用できます。非対応モデルでは 400 が返る場合があります。',
+      openaiServiceTierLabel: 'OpenAI Fast モード',
+      openaiServiceTierHint:
+        'Fast モードは料金が高くなります。https://developers.openai.com/api/docs/pricing を参照してください。未対応のモデルまたはリージョンではエラーが返ります。',
       responsesThinkingHint:
         '一部のモデルでは思考を軽減できますが、完全には無効にできません。推論リクエストでは温度を送信しません。',
       messagesThinkingHint:
@@ -2089,6 +2141,8 @@ export const ja: typeof zhCN = {
       validateSuccess: '接続チェックに合格しました。',
       validateSuccessOmni:
         'テキスト疎通は成功しました。これは音声ディクテーションが使えることを意味しません。短い録音で確認してください。',
+      validateSuccessRealtime:
+        'Realtime セッションの接続とモデル設定の確認に成功しました。短い録音でディクテーションの品質を確認してください。',
       validateFailed: '接続チェックに失敗しました。',
       providerHttpStatus:
         'サプライヤーが {{status}} を返しました。API Key 権限またはエンドポイントを確認してください。',
@@ -2784,7 +2838,7 @@ export const ja: typeof zhCN = {
     foundryPrepareModelSkipped: 'モデルはダウンロード済みのため、ダウンロードをスキップ',
     foundryPrepareDone: '完了',
     foundryPrepareWaiting: '待機中',
-    foundryApproxSizeMb: '約 {{mb}} MB',
+    foundryApproxSizeMb: '約 {{mb}} MB',
     foundryLanguageLabel: '認識言語',
     foundryLanguageAuto: '自動',
     foundryLanguageZh: '中国語 zh',
@@ -2869,7 +2923,7 @@ export const ja: typeof zhCN = {
       '音声長 {{audio}}s · ロード {{load}}s · 推論 {{transcribe}}s · バックエンド {{backend}}',
     testFailed: 'テスト失敗',
     engineStatusLabel: 'メモリ上のエンジン',
-    engineLoaded: 'ロード済み：{{model}}（約 1.2-3.4 GB のメモリを使用）',
+    engineLoaded: 'ロード済み：{{model}}（約 1.2-3.4 GB のメモリを使用）',
     engineUnloaded: '未ロード（初回ディクテーション時に約 3-5 秒のロードが必要）',
     loadNow: '今すぐロード',
     releaseNow: '今すぐ解放',

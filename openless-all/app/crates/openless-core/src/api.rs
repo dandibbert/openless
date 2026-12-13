@@ -152,6 +152,7 @@ struct DictationReservation {
     session_id: SessionId,
     resources: Arc<crate::voice_session::VoiceResourceHold>,
     inserter: Arc<dyn TextInserter>,
+    insertion_preferences: Option<Box<UserPreferences>>,
     host_context: Arc<dyn HostContextAdapter>,
     capture_generation: Option<u64>,
     pending_capture: Option<Box<dyn PendingAudioCapture>>,
@@ -1210,13 +1211,14 @@ impl LessComputerVoiceSession {
         own_voice_effect(
             &self.control.task_spawner,
             Box::pin(async move {
-                let _guard = VoiceControlGuard {
+                let guard = VoiceControlGuard {
                     session_id,
                     control: Arc::clone(&control),
                     controls,
                 };
-                let service_result = less_computer.cancel(Some(session_id)).await;
                 let resource_result = control.cancel_resources().await;
+                drop(guard);
+                let service_result = less_computer.cancel(Some(session_id)).await;
                 let _ = less_computer.abort_capture(session_id);
                 resource_result.and(service_result)
             }),
@@ -1264,7 +1266,7 @@ impl LessComputerVoiceSession {
             .resources
             .lock()
             .expect("voice resource lock poisoned")
-            .clone();
+            .take();
         let task_spawner = Arc::clone(&control.task_spawner);
         let omni_task_spawner = Arc::clone(&task_spawner);
         if let Some(feedback) = control
@@ -1294,6 +1296,8 @@ impl LessComputerVoiceSession {
                     if let Some(transcription) = transcription.as_ref() {
                         let _ = transcription.cancel().await;
                     }
+                    drop(resources);
+                    drop(_guard);
                     let _ = less_computer.abort_capture(session_id);
                     return Err(BackendError::new(
                         BackendErrorCode::Cancelled,
@@ -1385,6 +1389,8 @@ impl LessComputerVoiceSession {
                     if let Some(transcription) = transcription.as_ref() {
                         let _ = transcription.cancel().await;
                     }
+                    drop(resources);
+                    drop(_guard);
                     let _ = less_computer.abort_capture(session_id);
                     return Err(BackendError::new(
                         BackendErrorCode::Cancelled,
@@ -1395,9 +1401,9 @@ impl LessComputerVoiceSession {
                 if transcript.is_empty() {
                     if mode == LessComputerVoiceMode::Dictate {
                         // Silence is not an error for dictation; the composer shows a hint.
-                        feedback.settle(LessComputerVoiceOutcome::Empty, Some(String::new()));
-                        let _ = less_computer.abort_capture(session_id);
                         drop(resources);
+                        let _ = less_computer.abort_capture(session_id);
+                        feedback.settle(LessComputerVoiceOutcome::Empty, Some(String::new()));
                         drop(_guard);
                         return Ok(LessComputerVoiceFinish::Dictated {
                             transcript: String::new(),
@@ -1439,10 +1445,10 @@ impl LessComputerVoiceSession {
                     return Err(error);
                 }
                 if mode == LessComputerVoiceMode::Dictate {
-                    // Release the capture before the terminal snapshot so a text
-                    // submit triggered by the composer never observes it as busy.
-                    let _ = less_computer.abort_capture(session_id);
+                    // Release the capture and voice hold before the terminal snapshot
+                    // so a text submit triggered by the composer never observes it as busy.
                     drop(resources);
+                    let _ = less_computer.abort_capture(session_id);
                     feedback.settle(
                         LessComputerVoiceOutcome::Committed,
                         Some(transcript.clone()),
@@ -1791,8 +1797,18 @@ pub struct BackendRepositories {
 }
 
 impl BackendRepositories {
-    pub fn open(data_dir: &std::path::Path) -> Result<Self, BackendError> {
-        let preferences = Arc::new(PreferencesStore::open(data_dir.join("preferences.json"))?);
+    pub fn open(
+        data_dir: &std::path::Path,
+        profile: &crate::PlatformProfile,
+    ) -> Result<Self, BackendError> {
+        Self::open_with_profile(data_dir, profile)
+    }
+
+    pub fn open_with_profile(
+        data_dir: &std::path::Path,
+        profile: &crate::PlatformProfile,
+    ) -> Result<Self, BackendError> {
+        let preferences = Arc::new(PreferencesStore::at_data_dir_with_profile(data_dir, profile)?);
         let style_packs = Arc::new(
             StylePackStore::at_data_dir_with_preferences(data_dir, &preferences.get())
                 .unwrap_or_else(|_| StylePackStore::in_memory()),
@@ -1808,11 +1824,11 @@ impl BackendRepositories {
             preferences,
             history: Arc::new(HistoryStore::at_data_dir(data_dir)),
             activity: Arc::new(
-                ActivityStore::at_data_dir(data_dir).unwrap_or_else(|_| ActivityStore::in_memory()),
+                ActivityStore::at_data_dir_with_apps_file(data_dir, &profile.activity_apps_file)
+                    .unwrap_or_else(|_| ActivityStore::in_memory(profile)),
             ),
-            expression_profile: crate::expression_observation::open_shared_expression_profile(
-                data_dir.join("expression-profile.json"),
-            ),
+            expression_profile:
+                crate::expression_observation::open_shared_expression_profile_at_data_dir(data_dir),
             vocabulary: Arc::new(DictionaryStore::at_data_dir(data_dir)),
             correction_rules: Arc::new(CorrectionRuleStore::at_data_dir(data_dir)),
             style_packs,
@@ -2120,9 +2136,6 @@ impl ActiveTextInsertion {
         task_spawner: Arc<dyn TaskSpawner>,
         resources: Arc<crate::voice_session::VoiceResourceHold>,
     ) -> Arc<Self> {
-        let windows_non_streaming = cfg!(target_os = "windows")
-            && context.insertion.windows_insertion_mode
-                != crate::shared_types::WindowsInsertionMode::SendInput;
         let platform_streaming = platform.supports_streaming();
         // Composition already owns the target text until finish replaces it. Streaming
         // polish chunks would type alongside (or into) that composition and leave the
@@ -2140,7 +2153,7 @@ impl ActiveTextInsertion {
                     context.polish.translation_active,
                     context.polish.chinese_script_preference
                         == crate::shared_types::ChineseScriptPreference::Traditional,
-                    windows_non_streaming,
+                    !context.insertion.allow_streaming,
                 ),
             script: context.polish.chinese_script_preference,
             save_streamed_text_to_clipboard: context.insertion.save_streamed_text_to_clipboard,
@@ -2452,10 +2465,9 @@ impl ActiveTextInsertion {
         let (result_tx, result_rx) = tokio::sync::oneshot::channel();
         self.task_spawner.spawn(Box::pin(async move {
             let result = insertion.finish_committed(final_text).await;
-            // Only Windows TSF can retain a composition after failed finalization. Other hosts
-            // have already settled cleanup and may cache the delivery error in their terminal.
+            // Reopen cancellation when the native session still owns cleanup after delivery.
             insertion.terminal.store(
-                if cfg!(target_os = "windows") && result.is_err() {
+                if insertion.platform.retains_cleanup_on_terminal_error() && result.is_err() {
                     0
                 } else {
                     3
@@ -2509,8 +2521,7 @@ impl ActiveTextInsertion {
             }
             FinalReconciliation::Complete => self.finish_streamed(final_text).await,
             FinalReconciliation::CopyFallback(text) => {
-                #[cfg(any(target_os = "windows", target_os = "macos"))]
-                if typed_empty && !cancelled {
+                if self.platform.supports_zero_typed_final_fallback() && typed_empty && !cancelled {
                     log::info!(
                         "[insert-diagnostics] session_id={} operation=zero_typed_stream_fallback_to_insert_final chars={}",
                         self.session_id,
@@ -2518,8 +2529,6 @@ impl ActiveTextInsertion {
                     );
                     return self.finish_platform(text).await;
                 }
-                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-                let _ = (typed_empty, cancelled);
                 self.finish_with_fallback(text).await
             }
         }
@@ -2567,8 +2576,7 @@ impl ActiveTextInsertion {
         // A late starter and an explicit cancel can reach this same session.
         // Both must await the single cleanup; treating the second call as an
         // immediate success would admit B while A still restores its source.
-        // A failed finalization returns terminal to 0, so cancellation must
-        // retry ownership instead of treating that transition as success.
+        // A failed finalization with pending native cleanup returns terminal to 0.
         let mut cleanup_retries = 0;
         loop {
             let notified = self.drained.notified();
@@ -2615,7 +2623,10 @@ impl ActiveTextInsertion {
                     };
                     match result {
                         Ok(()) => return Ok(()),
-                        Err(_error) if cfg!(target_os = "windows") && cleanup_retries < 2 => {
+                        Err(_error)
+                            if self.platform.retains_cleanup_on_terminal_error()
+                                && cleanup_retries < 2 =>
+                        {
                             if self
                                 .terminal
                                 .compare_exchange(4, 0, Ordering::AcqRel, Ordering::Acquire)
@@ -3046,7 +3057,7 @@ pub struct AsrUsage {
 pub mod history_learning;
 
 pub struct OpenLessBackend {
-    config: BackendConfig,
+    config: Arc<BackendConfig>,
     startup_error: Option<BackendError>,
     deps: BackendDependencies,
     clock: Arc<dyn Clock>,
@@ -3477,9 +3488,11 @@ impl OpenLessBackend {
         // A blocked backend must not touch either the failed data path or this placeholder.
         config.data_dir = isolated_path;
         let repositories = BackendRepositories {
-            preferences: Arc::new(PreferencesStore::in_memory()),
+            preferences: Arc::new(PreferencesStore::in_memory_with_profile(
+                &config.platform_profile,
+            )),
             history: Arc::new(HistoryStore::at_path(std::path::PathBuf::new())),
-            activity: Arc::new(ActivityStore::in_memory()),
+            activity: Arc::new(ActivityStore::in_memory(&config.platform_profile)),
             expression_profile: Arc::new(Mutex::new(None)),
             vocabulary: Arc::new(DictionaryStore::at_path(std::path::PathBuf::new())),
             correction_rules: Arc::new(CorrectionRuleStore::at_path(std::path::PathBuf::new())),
@@ -3551,7 +3564,8 @@ impl OpenLessBackend {
                 "data directory is required",
             ));
         }
-        let repositories = BackendRepositories::open(&config.data_dir)?;
+        let repositories =
+            BackendRepositories::open_with_profile(&config.data_dir, &config.platform_profile)?;
         Self::new_with_repositories_and_clock(config, deps, repositories, Arc::new(SystemClock))
     }
 
@@ -3566,7 +3580,8 @@ impl OpenLessBackend {
                 "data directory is required",
             ));
         }
-        let repositories = BackendRepositories::open(&config.data_dir)?;
+        let repositories =
+            BackendRepositories::open_with_profile(&config.data_dir, &config.platform_profile)?;
         Self::new_with_repositories_and_clock(config, deps, repositories, clock)
     }
 
@@ -3594,7 +3609,7 @@ impl OpenLessBackend {
     }
 
     fn new_with_repositories_and_clock_and_restore_guard(
-        config: BackendConfig,
+        mut config: BackendConfig,
         mut deps: BackendDependencies,
         repositories: BackendRepositories,
         clock: Arc<dyn Clock>,
@@ -3606,14 +3621,26 @@ impl OpenLessBackend {
                 "data directory is required",
             ));
         }
+        // Both lists determine which extension names the settings decoder accepts.
+        let store_profile = repositories.preferences.platform_profile();
+        config
+            .platform_profile
+            .preference_extensions
+            .clone_from(&store_profile.preference_extensions);
+        config
+            .platform_profile
+            .deprecated_preference_keys
+            .clone_from(&store_profile.deprecated_preference_keys);
+        let config = Arc::new(config);
         let app_styles = if restore_guard.is_some() {
             AppStyleStore::in_memory()
         } else {
-            AppStyleStore::open(
+            AppStyleStore::open_with_profile(
                 &config.data_dir,
                 deps.marketplace_config
                     .as_ref()
                     .map(|config| config.base_url.clone()),
+                &config.platform_profile,
             )
         };
         let events = Arc::new(EventBus::new(256));
@@ -3634,6 +3661,7 @@ impl OpenLessBackend {
         let runtime_start_work = Arc::new(crate::voice_session::RuntimeActivityGate::default());
         deps.services.selection_voice =
             Arc::new(crate::selection_voice_service::SelectionVoiceService::new(
+                Arc::clone(&config),
                 BackendEventPublisher::new(Arc::clone(&events)),
                 Arc::clone(&repositories.preferences),
                 Arc::clone(&repositories.history),
@@ -3727,15 +3755,18 @@ impl OpenLessBackend {
                     );
                 },
             ));
-            deps.services.local_asr = Arc::new(crate::local_asr_service::LocalAsrService::new(
-                Arc::clone(&repositories.preferences),
-                runtime,
-                model_store,
-                config.data_dir.join("models"),
-                BackendEventPublisher::new(Arc::clone(&events)),
-                Arc::clone(&preferences_revision),
-                Arc::clone(&deps.credential_store),
-            ));
+            deps.services.local_asr = Arc::new(
+                crate::local_asr_service::LocalAsrService::new(
+                    Arc::clone(&repositories.preferences),
+                    runtime,
+                    model_store,
+                    config.data_dir.join("models"),
+                    BackendEventPublisher::new(Arc::clone(&events)),
+                    Arc::clone(&preferences_revision),
+                    Arc::clone(&deps.credential_store),
+                )
+                .with_storage_namespace(&config.platform_profile.local_asr_storage_namespace)?,
+            );
         }
         let mut encrypted_sync = None;
         let mut encrypted_sync_store = None;
@@ -3766,6 +3797,7 @@ impl OpenLessBackend {
                 encrypted_sync_store = Some(store);
             }
             Some(crate::cloud_sync::CloudSyncService::new(
+                Arc::clone(&config),
                 marketplace,
                 repositories.clone(),
                 Arc::clone(&settings_write_gate),
@@ -3796,6 +3828,7 @@ impl OpenLessBackend {
                 deps.services.selection =
                     Arc::new(crate::selection_service::SelectionService::new(
                         crate::selection_service::SelectionServiceDependencies {
+                            config: Arc::clone(&config),
                             preferences: Arc::clone(&repositories.preferences),
                             style_packs: Arc::clone(&repositories.style_packs),
                             runtime,
@@ -3826,6 +3859,7 @@ impl OpenLessBackend {
                 runtime,
                 Arc::clone(&deps.host_actions),
                 crate::qa_service::QaPersistence::new(
+                    Arc::clone(&config),
                     Arc::clone(&repositories.preferences),
                     Arc::clone(&repositories.history),
                     Arc::clone(&history_revision),
@@ -3840,6 +3874,7 @@ impl OpenLessBackend {
             .bind_qa(Arc::downgrade(&deps.services.qa));
         if let Some((polisher, transcription)) = deps.services.take_auxiliary_runtime() {
             deps.services.auxiliary = Arc::new(crate::auxiliary::AuxiliaryService::new(
+                Arc::clone(&config),
                 Arc::clone(&repositories.preferences),
                 Arc::clone(&repositories.style_packs),
                 Arc::clone(&repositories.vocabulary),
@@ -4920,6 +4955,14 @@ impl OpenLessBackend {
         }
     }
 
+    pub fn platform_profile(&self) -> &crate::PlatformProfile {
+        &self.config.platform_profile
+    }
+
+    pub fn platform_capabilities(&self) -> &crate::PlatformCapabilities {
+        self.config.platform_capabilities()
+    }
+
     pub fn config(&self) -> &BackendConfig {
         &self.config
     }
@@ -5051,6 +5094,11 @@ impl OpenLessBackend {
     /// Return the current Less Computer capture/run session, if any.
     pub fn less_computer_active_session(&self) -> Option<SessionId> {
         self.deps.services.less_computer.active_session()
+    }
+
+    #[cfg(any(test, feature = "test-filesystem"))]
+    pub fn voice_sessions_idle_for_test(&self) -> bool {
+        self.voice_sessions.runtime_restore_idle()
     }
 
     /// A host capture is invalid after cancellation, release, replacement or
@@ -6496,6 +6544,7 @@ impl OpenLessBackend {
                 || crate::hotkey_interpreter::modifier_arbitration_required(
                     crate::shortcut_types::legacy_modifier_trigger(&preferences.dictation_hotkey),
                     mode,
+                    &self.platform_profile().hotkeys,
                 ));
         let intent = {
             let mut hotkey = self
@@ -7596,7 +7645,7 @@ impl OpenLessBackend {
         &self,
         preferences: &crate::UserPreferences,
     ) -> Option<crate::dictation_context::ProviderInvocation> {
-        if !crate::shared_types::PlatformCapabilities::current().supports_local_asr {
+        if !self.platform_profile().supports_sherpa_fallback {
             return None;
         }
         let target = crate::LocalAsrTarget::parse(
@@ -7869,6 +7918,14 @@ impl OpenLessBackend {
         self.preferences.get()
     }
 
+    /// Pair a settings document with the CAS revision under the same writer
+    /// gate used by update_settings. Hosts must not stamp an old draft with a
+    /// later revision obtained from an unrelated backend snapshot.
+    pub fn settings_snapshot(&self) -> (UserPreferences, u64) {
+        let _guard = self.settings_write_gate.lock().expect("settings writer gate poisoned");
+        (self.preferences.get(), self.preferences_revision.load(Ordering::Acquire))
+    }
+
     /// Consumes the "first launch of this major version" splash PV marker:
     /// returns false when the config's `splash_seen_version` matches the
     /// given current major (no replay); on mismatch it writes back the major
@@ -7925,9 +7982,11 @@ impl OpenLessBackend {
         mut preferences: UserPreferences,
     ) -> Result<(), BackendError> {
         crate::sync_dictation_hotkey_legacy_fields(&mut preferences);
-        crate::reject_hotkey_collisions(&preferences).map_err(|message| {
-            BackendError::new(crate::BackendErrorCode::InvalidArgument, message)
-        })?;
+        crate::reject_hotkey_collisions_with_rules(
+            &preferences,
+            self.platform_profile().shortcut_rules.as_ref(),
+        )
+        .map_err(|message| BackendError::new(crate::BackendErrorCode::InvalidArgument, message))?;
         self.set_preferences(preferences)
     }
 
@@ -7952,9 +8011,11 @@ impl OpenLessBackend {
         mut preferences: UserPreferences,
     ) -> Result<(), BackendError> {
         crate::sync_dictation_hotkey_legacy_fields(&mut preferences);
-        crate::reject_hotkey_collisions(&preferences).map_err(|message| {
-            BackendError::new(crate::BackendErrorCode::InvalidArgument, message)
-        })?;
+        crate::reject_hotkey_collisions_with_rules(
+            &preferences,
+            self.platform_profile().shortcut_rules.as_ref(),
+        )
+        .map_err(|message| BackendError::new(crate::BackendErrorCode::InvalidArgument, message))?;
         self.set_preferences_preserving_style(preferences)
     }
 
@@ -7986,6 +8047,11 @@ impl OpenLessBackend {
         preferences.vocabulary_learning_settings =
             preferences.vocabulary_learning_settings.normalized();
         let mut previous = self.preferences.get();
+        crate::preferences::validate_whole_document_host_extensions(
+            &previous,
+            &preferences,
+            self.preferences.platform_profile(),
+        )?;
         preferences.capsule_display_mode_v2 =
             if preferences.capsule_display_mode != previous.capsule_display_mode {
                 Some(preferences.capsule_display_mode)
@@ -8007,13 +8073,18 @@ impl OpenLessBackend {
         }
         sync_style_pack_preferences(&mut preferences, &self.style_packs.list()?);
 
-        let reconciled_hotkey_count = match crate::reject_hotkey_collisions(&preferences) {
+        let rules = self.platform_profile().shortcut_rules.as_ref();
+        let reconciled_hotkey_count = match crate::reject_hotkey_collisions_with_rules(&preferences, rules) {
             Ok(()) => 0,
             Err(message)
                 if options.collision_policy == crate::SettingsCollisionPolicy::Reconcile =>
             {
-                let adjusted = crate::reconcile_hotkey_collisions(&mut preferences, &previous);
-                crate::reject_hotkey_collisions(&preferences).map_err(|leftover| {
+                let adjusted = crate::reconcile_hotkey_collisions_with_rules(
+                    &mut preferences,
+                    &previous,
+                    rules,
+                );
+                crate::reject_hotkey_collisions_with_rules(&preferences, rules).map_err(|leftover| {
                     BackendError::new(
                         BackendErrorCode::InvalidArgument,
                         format!(
@@ -8050,7 +8121,11 @@ impl OpenLessBackend {
             )
         })?;
 
-        let effects = crate::SettingsEffectPlan::between(&previous, &preferences);
+        let effects = crate::SettingsEffectPlan::between_with_profile(
+            &previous,
+            &preferences,
+            self.platform_profile(),
+        );
         let mut receipt = match runtime.prepare(&effects) {
             Ok(receipt) => receipt,
             Err(failure) => {
@@ -8079,13 +8154,10 @@ impl OpenLessBackend {
             ));
         }
 
-        if let Err(error) = self.preferences.set(preferences.clone()) {
+        let preferences = self.preferences.set_and_get(preferences).map_err(|error| {
             let compensation = runtime.restore(&effects, &receipt).err();
-            return Err(settings_transaction_error(
-                error,
-                compensation.into_iter().collect(),
-            ));
-        }
+            settings_transaction_error(error, compensation.into_iter().collect())
+        })?;
 
         if effects.hotkeys.is_some() {
             self.hotkey
@@ -8352,7 +8424,11 @@ impl OpenLessBackend {
             preferences.active_style_pack_id = crate::style_packs::default_active_style_pack_id();
         }
         sync_style_pack_preferences(&mut preferences, &self.style_packs.list()?);
-        let effects = crate::SettingsEffectPlan::between(&previous, &preferences);
+        let effects = crate::SettingsEffectPlan::between_with_profile(
+            &previous,
+            &preferences,
+            self.platform_profile(),
+        );
         self.preferences.set(preferences)?;
         self.publish_preferences_changed();
         self.sync_preferences_after_style_pack_change()?;
@@ -8592,8 +8668,10 @@ impl OpenLessBackend {
         &self,
         session_id: &str,
         text: String,
-        asr_call_label: &crate::auxiliary::AsrCallLabel,
-        asr_ms: u64,
+        source_text: Option<String>,
+        channel: crate::auxiliary::RetranscriptionChannel,
+        provider_label: &crate::auxiliary::AsrCallLabel,
+        elapsed_ms: u64,
     ) -> Result<DictationSession, BackendError> {
         // The host supplies only bytes and the measured provider result. All
         // record attribution/mutation stays here so Tauri and future hosts
@@ -8617,15 +8695,28 @@ impl OpenLessBackend {
                 "history entry is not a failed transcription",
             ));
         }
-        entry.raw_transcript = text.clone();
+        entry.raw_transcript = source_text.clone().unwrap_or_else(|| text.clone());
         entry.final_text = text;
+        entry.polish_source = source_text;
         entry.error_code = None;
-        entry.asr_provider = Some(asr_call_label.provider.clone());
-        entry.asr_model = asr_call_label.model.clone();
-        entry.asr_ms = Some(asr_ms);
-        entry.llm_provider = None;
-        entry.llm_model = None;
-        entry.polish_ms = None;
+        match channel {
+            crate::auxiliary::RetranscriptionChannel::Omni => {
+                entry.asr_provider = None;
+                entry.asr_model = None;
+                entry.asr_ms = None;
+                entry.llm_provider = Some(provider_label.provider.clone());
+                entry.llm_model = provider_label.model.clone();
+                entry.polish_ms = Some(elapsed_ms);
+            }
+            crate::auxiliary::RetranscriptionChannel::Asr => {
+                entry.asr_provider = Some(provider_label.provider.clone());
+                entry.asr_model = provider_label.model.clone();
+                entry.asr_ms = Some(elapsed_ms);
+                entry.llm_provider = None;
+                entry.llm_model = None;
+                entry.polish_ms = None;
+            }
+        }
         if !self.update_history_entry(entry.clone())? {
             return Err(BackendError::new(
                 BackendErrorCode::InvalidArgument,
@@ -8726,9 +8817,10 @@ impl OpenLessBackend {
                 return Ok(());
             }
         }
-        let store = crate::expression_observation::ExpressionProfileStore::reset(
-            self.config.data_dir.join("expression-profile.json"),
-        )?;
+        let store =
+            crate::expression_observation::ExpressionProfileStore::reset_at_data_dir(
+                &self.config.data_dir,
+            )?;
         *profile = Some(Arc::new(store));
         Ok(())
     }
@@ -9178,11 +9270,12 @@ impl OpenLessBackend {
         let starting_resources = self.voice_sessions.hold_resources(session_id)?;
         // Freeze the destination and its matching host-context reader before context/credential
         // awaits or feedback can change foreground focus. No native preparation happens yet.
-        let (inserter, host_context) = if options.insert_text {
+        let insertion_preferences = options.insert_text.then(|| Box::new(self.get_preferences()));
+        let (inserter, host_context) = if let Some(preferences) = insertion_preferences.as_deref() {
             match self
                 .deps
                 .text_inserter
-                .capture_target_for_session(session_id)
+                .capture_target_with_preferences(session_id, preferences)
             {
                 Some(captured) => (captured.inserter, captured.host_context),
                 None => (
@@ -9245,6 +9338,7 @@ impl OpenLessBackend {
             session_id,
             resources: starting_resources,
             inserter,
+            insertion_preferences,
             capture_generation,
             pending_capture,
             host_context,
@@ -9351,6 +9445,7 @@ impl OpenLessBackend {
             session_id,
             resources: starting_resources,
             inserter,
+            insertion_preferences,
             capture_generation,
             mut pending_capture,
             host_context,
@@ -9381,6 +9476,8 @@ impl OpenLessBackend {
                 } else {
                     host_context.as_ref()
                 },
+                inserter.as_ref(),
+                insertion_preferences.as_deref(),
             )
             .await
         {
@@ -10529,7 +10626,7 @@ impl OpenLessBackend {
             if !matches!(
                 context.output_target,
                 DictationOutputTarget::CloudNote | DictationOutputTarget::AskComposer
-            ) && !marker.is_file()
+            ) && !crate::fs_ops::is_file(&marker)
             {
                 let row = recording_history_entry(&context, session_id, now.to_rfc3339());
                 match history.upsert_with_retention(
@@ -11026,7 +11123,8 @@ impl OpenLessBackend {
             })?;
         let insertion = insertion.await?;
         let result = insertion.finish(final_text).await;
-        let keep_for_cleanup = result.is_err();
+        let keep_for_cleanup =
+            result.is_err() && insertion.platform.retains_cleanup_on_terminal_error();
         let mut insertions = self
             .text_insertions
             .lock()
@@ -11084,8 +11182,7 @@ impl OpenLessBackend {
                 }
             };
             let result = insertion.cancel().await;
-            if result.is_ok() || !cfg!(target_os = "windows") {
-                // Only Windows TSF retains a native cleanup obligation after an error.
+            if result.is_ok() || !insertion.platform.retains_cleanup_on_terminal_error() {
                 // Never remove a newer replacement session.
                 let mut insertions = text_insertions
                     .lock()
@@ -11341,6 +11438,8 @@ impl OpenLessBackend {
             options,
             purpose,
             self.deps.services.host_context.as_ref(),
+            self.deps.text_inserter.as_ref(),
+            None,
         )
         .await
     }
@@ -11350,6 +11449,8 @@ impl OpenLessBackend {
         options: &DictationStartOptions,
         purpose: DictationContextPurpose,
         host_context: &dyn HostContextAdapter,
+        inserter: &dyn crate::TextInserter,
+        reservation_insertion_preferences: Option<&UserPreferences>,
     ) -> Result<DictationContext, BackendError> {
         let revision = self.dictation_provider_revision();
         // Freeze data consent before any capture/configuration await. The
@@ -11441,6 +11542,9 @@ impl OpenLessBackend {
             }
         }
         let options = &captured_options;
+        let insertion_preferences = reservation_insertion_preferences.unwrap_or(&preferences);
+        let insertion_policy =
+            inserter.resolve_session_policy(insertion_preferences, options.front_app.as_deref());
         let hotwords = self.vocabulary.effective_phrases()?;
         let pipeline_mode = crate::shared_types::effective_pipeline_mode(
             preferences.multimodal_pipeline_enabled,
@@ -11476,7 +11580,7 @@ impl OpenLessBackend {
                 }
             }
         };
-        let mut context = DictationContext::capture(
+        let mut context = DictationContext::capture_with_policy(
             &preferences,
             &style_pack,
             DictationProviderInvocations::new(providers.asr, providers.llm, providers.omni)
@@ -11484,6 +11588,11 @@ impl OpenLessBackend {
             hotwords,
             recent_history,
             options,
+            crate::dictation_context::DictationCapturePolicy {
+                profile: self.platform_profile(),
+                insertion: insertion_policy,
+                insertion_preferences,
+            },
         );
         context.style_choices.automatic = style_pack;
         context.style_choices.polish = polish_style;
@@ -11696,10 +11805,32 @@ impl OpenLessBackend {
                 Vec::new(),
             )
         };
+        let needs_omni_in_asr = asr.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID
+            || asr_failover.iter().any(|node| node.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID);
+        let omni = if traditional {
+            if needs_omni_in_asr {
+                self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
+                    .await
+                    .unwrap_or_else(|_| ProviderInvocation::for_provider(&preferences.active_omni_provider))
+            } else {
+                ProviderInvocation::for_provider(&preferences.active_omni_provider)
+            }
+        } else {
+            self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
+                .await?
+        };
+        let qa_uses_text_provider = matches!(
+            purpose,
+            DictationContextPurpose::QaText | DictationContextPurpose::QaVoice
+        ) && crate::provider_rules::omni_uses_text_provider_for_auxiliary(
+            &omni.provider_type,
+        );
         let mut llm_error = None;
         let (llm, llm_failover) = if mode == PipelineMode::Deepseek {
             (crate::deepseek_suite::invocation(false), Vec::new())
-        } else if traditional && purpose != DictationContextPurpose::AuxiliaryVoice {
+        } else if (traditional || qa_uses_text_provider)
+            && purpose != DictationContextPurpose::AuxiliaryVoice
+        {
             match self
                 .resolve_session_providers(ProviderSlot::Llm, &preferences.active_llm_provider)
                 .await
@@ -11718,24 +11849,6 @@ impl OpenLessBackend {
                 ProviderInvocation::for_provider(&preferences.active_llm_provider),
                 Vec::new(),
             )
-        };
-        let needs_omni_in_asr = asr.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID
-            || asr_failover
-                .iter()
-                .any(|node| node.provider_type == crate::provider_rules::OMNI_ASR_PROVIDER_ID);
-        let omni = if traditional {
-            if needs_omni_in_asr {
-                self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
-                    .await
-                    .unwrap_or_else(|_| {
-                        ProviderInvocation::for_provider(&preferences.active_omni_provider)
-                    })
-            } else {
-                ProviderInvocation::for_provider(&preferences.active_omni_provider)
-            }
-        } else {
-            self.resolve_session_provider(ProviderSlot::Omni, &preferences.active_omni_provider)
-                .await?
         };
         Ok(ResolvedDictationProviders {
             asr,
@@ -11861,6 +11974,7 @@ fn ensure_active_session(state: &MutableState, session_id: SessionId) -> Result<
 
 #[cfg(test)]
 mod tests {
+    use crate::host_profiles::HostProfileFactories as _;
     include!("document_permission_tests.rs");
     include!("range_identity_tests.rs");
     include!("recording_overlap_tests.rs");
@@ -11935,6 +12049,40 @@ mod tests {
                 )
                 .unwrap();
             backend.reset_dictation_session(next.session_id);
+        }
+    }
+
+    #[tokio::test]
+    async fn qa_realtime_capture_requires_llm_only_for_qwen_qa() {
+        for profile in ["openai-realtime", "dashscope-realtime", "dashscope-realtime-legacy"] {
+            let (backend, _) = backend();
+            let llm = backend.create_channel(
+                ChannelKind::Llm, "openai-compatible".into(), "Disabled text channel".into(),
+            ).await.unwrap();
+            backend.set_channel_enabled(ChannelKind::Llm, llm, false).await.unwrap();
+            backend.set_active_provider(ProviderSlot::Omni, profile.into()).await.unwrap();
+            let mut preferences = backend.get_preferences();
+            preferences.multimodal_pipeline_enabled = true;
+            preferences.pipeline_mode = crate::shared_types::PipelineMode::Multimodal;
+            backend.set_preferences(preferences).unwrap();
+            for purpose in [
+                DictationContextPurpose::Dictation,
+                DictationContextPurpose::AuxiliaryVoice,
+                DictationContextPurpose::QaText,
+                DictationContextPurpose::QaVoice,
+            ] {
+                let result = backend.capture_dictation_context(
+                    &DictationStartOptions::default(), purpose,
+                ).await;
+                let qwen_qa = profile != "openai-realtime" && matches!(
+                    purpose, DictationContextPurpose::QaText | DictationContextPurpose::QaVoice,
+                );
+                if qwen_qa {
+                    assert_eq!(result.unwrap_err().code, BackendErrorCode::InvalidState);
+                } else {
+                    assert_eq!(result.unwrap().pipeline_mode, crate::shared_types::PipelineMode::Multimodal);
+                }
+            }
         }
     }
 
@@ -12099,11 +12247,17 @@ mod tests {
             assert!(!path.exists());
         }
         assert!(sink.publish(edit.clone()));
-        let saved = std::fs::read_to_string(&path).unwrap();
+        let saved =
+            crate::store::debug_file_document_bytes(&path, "expression-profile.json")
+                .expect("expression payload");
+        let saved = String::from_utf8(saved).unwrap();
         assert!(!saved.contains("今天"));
         generation.fetch_add(1, Ordering::AcqRel);
         assert!(!sink.publish(edit));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        assert_eq!(
+            crate::store::debug_file_document_text(&path, "expression-profile.json").unwrap(),
+            saved
+        );
     }
 
     #[tokio::test]
@@ -12250,8 +12404,8 @@ mod tests {
     fn expression_profile_corruption_requires_explicit_clear() {
         let directory = TestDataDir::new("expression-corruption");
         let path = directory.path().join("expression-profile.json");
-        std::fs::create_dir_all(directory.path()).unwrap();
-        std::fs::write(&path, b"unknown profile").unwrap();
+        crate::fs_ops::create_dir_all(directory.path()).unwrap();
+        crate::fs_ops::write(&path, b"unknown profile").unwrap();
         let backend = OpenLessBackend::new(
             BackendConfig {
                 data_dir: directory.path().to_path_buf(),
@@ -12261,7 +12415,11 @@ mod tests {
         )
         .unwrap();
         assert!(backend.expression_profile_directions().is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), b"unknown profile");
+        assert_eq!(
+            crate::store::debug_document_bytes(directory.path(), "expression-profile.json")
+                .as_deref(),
+            Some(&b"unknown profile"[..])
+        );
         backend.clear_expression_profile().unwrap();
         assert!(backend.expression_profile_directions().unwrap().is_empty());
     }
@@ -12539,7 +12697,7 @@ mod tests {
 
     impl Drop for TestDataDir {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.path);
+            let _ = crate::fs_ops::remove_dir_all(&self.path);
         }
     }
 
@@ -12560,6 +12718,67 @@ mod tests {
     fn backend_is_safe_to_share_between_host_and_ui_tasks() {
         assert_send_sync::<OpenLessBackend>();
         assert_send_sync::<LessComputerVoiceSession>();
+    }
+
+    #[test]
+    fn fresh_windows_profile_accepts_a_strict_settings_save() {
+        let dir = TestDataDir::new("windows-profile-defaults");
+        let backend = OpenLessBackend::new(
+            BackendConfig {
+                data_dir: dir.path().into(),
+                ..BackendConfig::for_profile(crate::PlatformProfile::windows())
+            },
+            BackendDependencies::unsupported(),
+        )
+        .unwrap();
+        let prefs = backend.get_preferences();
+        assert_eq!(prefs.active_asr_provider, crate::local_asr_catalog::FOUNDRY_PROVIDER_ID);
+        assert!(prefs.skip_auto_style_hotkey.is_unassigned());
+        backend
+            .update_settings(prefs, crate::SettingsUpdateOptions::STRICT, &crate::NoopSettingsRuntime)
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn standalone_android_switches_a_disabled_cloud_channel_to_installed_sherpa() {
+        let dir = TestDataDir::new("android-sherpa-fallback");
+        let profile = crate::PlatformProfile::android(true)
+            .with_capabilities(crate::PlatformCapabilities {
+                platform: "android".into(),
+                supports_in_app_dictation: true,
+                ..Default::default()
+            });
+        let config = crate::ModelStoreConfig::new(dir.path().join("models")).unwrap();
+        let store = Arc::new(crate::ModelStore::new(config).unwrap());
+        let model = crate::LocalAsrTarget::parse(
+            crate::LocalAsrRuntime::SherpaOnnx,
+            "sense-voice-small-zh",
+        ).unwrap();
+        let files = store.model_dir(&model).unwrap();
+        crate::fs_ops::create_dir_all(&files).unwrap();
+        for name in [crate::MODEL_READY_SENTINEL, "model.int8.onnx", "tokens.txt"] {
+            crate::fs_ops::write(files.join(name), b"fixture").unwrap();
+        }
+        let mut deps = BackendDependencies::unsupported();
+        deps.credential_store = Arc::new(crate::InMemoryCredentialStore::default());
+        deps.services.configure_model_store(store);
+        let backend = OpenLessBackend::new(
+            BackendConfig {
+                data_dir: dir.path().into(),
+                ..BackendConfig::for_profile(profile)
+            },
+            deps,
+        ).unwrap();
+        assert!(!backend.platform_capabilities().supports_local_asr);
+        let channel = backend
+            .create_channel(ChannelKind::Asr, "whisper".into(), "Cloud".into())
+            .await.unwrap();
+        backend.set_active_provider(ProviderSlot::Asr, channel.clone()).await.unwrap();
+        backend.set_channel_enabled(ChannelKind::Asr, channel, false).await.unwrap();
+        let mut prefs = backend.get_preferences();
+        prefs.sherpa_onnx_model = model.model_id().into();
+        let asr = backend.resolve_dictation_asr_provider(&prefs).await.unwrap();
+        assert_eq!(asr.provider_type, "sherpa-onnx-local");
     }
 
     #[derive(Default)]
@@ -14749,11 +14968,21 @@ mod tests {
         data_dir: std::path::PathBuf,
         dictation_engine: Arc<dyn DictationEngine>,
     ) -> OpenLessBackend {
-        OpenLessBackend::new(
+        backend_with_config_and_engine(
             BackendConfig {
                 data_dir,
                 ..BackendConfig::default()
             },
+            dictation_engine,
+        )
+    }
+
+    fn backend_with_config_and_engine(
+        config: BackendConfig,
+        dictation_engine: Arc<dyn DictationEngine>,
+    ) -> OpenLessBackend {
+        OpenLessBackend::new(
+            config,
             BackendDependencies {
                 host_actions: Arc::new(FakeHost::default()),
                 text_inserter: Arc::new(crate::testing::FixtureTextInserter::with_outcome(
@@ -14837,7 +15066,7 @@ mod tests {
                 last_local: Some(true)
             }
         );
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -14890,7 +15119,7 @@ mod tests {
                 last_local: Some(true)
             }
         );
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -14943,7 +15172,7 @@ mod tests {
         }
         assert_eq!(events.try_recv(), Err(crate::events::EventRecvError::Empty));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15022,7 +15251,7 @@ mod tests {
         }
         assert_eq!(suggestion_events, MAX_PENDING_CORRECTIONS + 4);
         assert_eq!(vocabulary_events, 1);
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15064,6 +15293,8 @@ mod tests {
             .apply_history_retranscription(
                 &entry.id,
                 "must not replace history".into(),
+                None,
+                crate::auxiliary::RetranscriptionChannel::Asr,
                 &asr_call,
                 1,
             )
@@ -15074,7 +15305,14 @@ mod tests {
         entry.error_code = Some("polishFailed".to_string());
         assert!(backend.update_history_entry(entry.clone()).unwrap());
         let polish_error = backend
-            .apply_history_retranscription(&entry.id, "must remain a preview".into(), &asr_call, 1)
+            .apply_history_retranscription(
+                &entry.id,
+                "must remain a preview".into(),
+                None,
+                crate::auxiliary::RetranscriptionChannel::Asr,
+                &asr_call,
+                1,
+            )
             .unwrap_err();
         assert_eq!(polish_error.code, BackendErrorCode::InvalidState);
 
@@ -15084,10 +15322,18 @@ mod tests {
             .update_history_entry(history_session("missing"))
             .unwrap());
         let retranscribed = backend
-            .apply_history_retranscription(&entry.id, "retranscribed".into(), &asr_call, 480)
+            .apply_history_retranscription(
+                &entry.id,
+                "retranscribed".into(),
+                None,
+                crate::auxiliary::RetranscriptionChannel::Asr,
+                &asr_call,
+                480,
+            )
             .unwrap();
         assert_eq!(retranscribed.raw_transcript, "retranscribed");
         assert_eq!(retranscribed.final_text, "retranscribed");
+        assert!(retranscribed.polish_source.is_none());
         assert_eq!(retranscribed.asr_provider.as_deref(), Some("channel-b"));
         assert_eq!(retranscribed.asr_model.as_deref(), Some("model-b"));
         assert_eq!(retranscribed.asr_ms, Some(480));
@@ -15095,14 +15341,49 @@ mod tests {
         assert!(retranscribed.llm_provider.is_none());
         assert!(retranscribed.llm_model.is_none());
         assert!(retranscribed.polish_ms.is_none());
+        entry.error_code = Some("transcribeFailed".to_string());
+        entry.asr_provider = Some("old-asr".into());
+        entry.asr_model = Some("old-asr-model".into());
+        entry.asr_ms = Some(1);
+        entry.llm_provider = None;
+        entry.llm_model = None;
+        entry.polish_ms = None;
+        assert!(backend.update_history_entry(entry.clone()).unwrap());
+        let omni_call = crate::auxiliary::AsrCallLabel {
+            provider: "recorded-omni-channel".into(),
+            model: Some("omni-model".into()),
+        };
+        let omni_retranscribed = backend
+            .apply_history_retranscription(
+                &entry.id,
+                "omni retranscribed".into(),
+                Some("omni source".into()),
+                crate::auxiliary::RetranscriptionChannel::Omni,
+                &omni_call,
+                960,
+            )
+            .unwrap();
+        assert_eq!(omni_retranscribed.raw_transcript, "omni source");
+        assert_eq!(omni_retranscribed.final_text, "omni retranscribed");
+        assert_eq!(omni_retranscribed.polish_source.as_deref(), Some("omni source"));
+        assert_eq!(omni_retranscribed.asr_provider, None);
+        assert_eq!(omni_retranscribed.asr_model, None);
+        assert_eq!(omni_retranscribed.asr_ms, None);
+        assert_eq!(
+            omni_retranscribed.llm_provider.as_deref(),
+            Some("recorded-omni-channel")
+        );
+        assert_eq!(omni_retranscribed.llm_model.as_deref(), Some("omni-model"));
+        assert_eq!(omni_retranscribed.polish_ms, Some(960));
+
         backend.delete_history(&entry.id).unwrap();
         backend.clear_history().unwrap();
         backend.record_activity("2026-08-27", 42, 1000).unwrap();
 
         assert!(backend.list_history().unwrap().is_empty());
         assert_eq!(backend.list_activity().unwrap()[0].chars, 42);
-        assert_eq!(backend.snapshot().history_revision, 7);
-        for expected_revision in 1..=7 {
+        assert_eq!(backend.snapshot().history_revision, 9);
+        for expected_revision in 1..=9 {
             assert_eq!(
                 events.try_recv().unwrap().kind,
                 BackendEventKind::HistoryChanged(HistoryChange {
@@ -15112,7 +15393,7 @@ mod tests {
         }
         assert_eq!(events.try_recv(), Err(crate::events::EventRecvError::Empty));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15205,7 +15486,7 @@ mod tests {
             }
         }
         assert_eq!(style_revisions, vec![1, 2, 3]);
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15248,7 +15529,7 @@ mod tests {
             BackendEventKind::StylePacksChanged(_)
         ));
         assert_eq!(events.try_recv(), Err(crate::events::EventRecvError::Empty));
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15307,7 +15588,7 @@ mod tests {
             .style_packs
             .iter()
             .all(|entry| entry.pack_id != pack.id));
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15352,9 +15633,12 @@ mod tests {
             events.try_recv().unwrap().kind,
             BackendEventKind::PreferencesChanged(PreferencesChange { revision: 1 })
         );
-        assert!(data_dir.join("preferences.json").is_file());
+        assert!(
+            crate::store::debug_document_bytes(&data_dir, "preferences.json").is_some(),
+            "preferences are persisted in the store"
+        );
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[test]
@@ -15720,8 +16004,12 @@ mod tests {
     fn settings_persistence_failure_restores_prepared_effects() {
         let host = Arc::new(FakeHost::default());
         let data_dir = TestDataDir::new("settings-persistence-failure");
-        let mut repositories = BackendRepositories::open(data_dir.path()).unwrap();
-        repositories.preferences = Arc::new(crate::PreferencesStore::in_memory());
+        let mut repositories =
+            BackendRepositories::open(data_dir.path(), &crate::PlatformProfile::portable())
+                .unwrap();
+        repositories.preferences = Arc::new(crate::PreferencesStore::in_memory(
+            &crate::PlatformProfile::portable(),
+        ));
         let backend = OpenLessBackend::new_with_repositories(
             BackendConfig {
                 data_dir: data_dir.path().to_path_buf(),
@@ -15801,7 +16089,7 @@ mod tests {
             outcome.preferences.active_style_pack_id,
             previous.active_style_pack_id
         );
-        crate::reject_hotkey_collisions(&outcome.preferences).unwrap();
+        crate::reject_hotkey_collisions(&outcome.preferences, backend.platform_profile()).unwrap();
         assert_eq!(backend.snapshot().preferences_revision, 1);
         assert!(matches!(
             events.try_recv().unwrap().kind,
@@ -16265,93 +16553,101 @@ mod tests {
 
     #[tokio::test]
     async fn front_app_is_captured_without_reading_documents_when_cursor_context_is_disabled() {
-        let data_dir = TestDataDir::new("host-context-privacy");
-        let host_context = Arc::new(FakeHostContext::default());
-        let mut services = crate::domains::BackendServices::unsupported();
-        services.host_context = host_context.clone();
-        let backend = OpenLessBackend::new(
-            BackendConfig {
-                data_dir: data_dir.path().to_path_buf(),
-                ..BackendConfig::default()
-            },
-            BackendDependencies {
-                voice_activation_runtime: None,
-                services,
-                host_actions: Arc::new(FakeHost::default()),
-                text_inserter: Arc::new(FakeInserter),
-                dictation_engine: Arc::new(FakeEngine),
-                credential_store: Arc::new(crate::InMemoryCredentialStore::default()),
-                ..BackendDependencies::unsupported()
-            },
-        )
-        .unwrap();
-
-        let mut preferences = backend.get_preferences();
-        preferences.cursor_context_enabled = false;
-        backend.set_preferences(preferences).unwrap();
-        let context = backend
-            .capture_host_dictation_context(DictationStartOptions::default())
-            .await
+        for (profile, bundle_id, name) in [
+            (
+                crate::PlatformProfile::macos(false),
+                Some("com.apple.Terminal"),
+                "Terminal",
+            ),
+            (
+                crate::PlatformProfile::windows(),
+                None,
+                "Terminal (com.apple.Terminal)",
+            ),
+            (
+                crate::PlatformProfile::linux(),
+                None,
+                "Terminal (com.apple.Terminal)",
+            ),
+        ] {
+            let data_dir = TestDataDir::new("host-context-privacy");
+            let host_context = Arc::new(FakeHostContext::default());
+            let mut services = crate::domains::BackendServices::unsupported();
+            services.host_context = host_context.clone();
+            let backend = OpenLessBackend::new(
+                BackendConfig {
+                    data_dir: data_dir.path().to_path_buf(),
+                    ..BackendConfig::for_profile(profile)
+                },
+                BackendDependencies {
+                    voice_activation_runtime: None,
+                    services,
+                    host_actions: Arc::new(FakeHost::default()),
+                    text_inserter: Arc::new(FakeInserter),
+                    dictation_engine: Arc::new(FakeEngine),
+                    credential_store: Arc::new(crate::InMemoryCredentialStore::default()),
+                    ..BackendDependencies::unsupported()
+                },
+            )
             .unwrap();
-        assert_eq!(host_context.0.load(Ordering::Acquire), 1);
-        assert_eq!(host_context.1.load(Ordering::Acquire), 0);
-        assert!(context.polish.cursor_context.is_none());
-        assert_eq!(
-            context.polish.front_app.as_deref(),
-            Some("Terminal (com.apple.Terminal)")
-        );
-        assert_eq!(
-            context.insertion.macos_newline_mode,
-            crate::shared_types::MacosNewlineMode::LineFeed
-        );
 
-        let mut preferences = backend.get_preferences();
-        preferences.cursor_context_enabled = true;
-        backend.set_preferences(preferences).unwrap();
-        let context = backend
-            .capture_host_dictation_context(DictationStartOptions::default())
-            .await
-            .unwrap();
-        assert_eq!(host_context.0.load(Ordering::Acquire), 2);
-        assert_eq!(host_context.1.load(Ordering::Acquire), 1);
-        assert_eq!(
-            context.polish.front_app.as_deref(),
-            Some("Terminal (com.apple.Terminal)")
-        );
-        assert!(context.polish.cursor_context.is_some());
+            let mut preferences = backend.get_preferences();
+            preferences.cursor_context_enabled = false;
+            backend.set_preferences(preferences).unwrap();
+            let context = backend
+                .capture_host_dictation_context(DictationStartOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(host_context.0.load(Ordering::Acquire), 1);
+            assert_eq!(host_context.1.load(Ordering::Acquire), 0);
+            assert!(context.polish.cursor_context.is_none());
+            assert_eq!(
+                context.polish.front_app.as_deref(),
+                Some("Terminal (com.apple.Terminal)")
+            );
+            assert_eq!(
+                context.insertion.macos_newline_mode,
+                crate::shared_types::MacosNewlineMode::LineFeed
+            );
 
-        let mut preferences = backend.get_preferences();
-        preferences.cursor_context_enabled = false;
-        backend.set_preferences(preferences).unwrap();
-        let context = backend
-            .capture_host_dictation_context(DictationStartOptions {
-                cursor_context: Some("must not survive a disabled privacy switch".into()),
-                ..DictationStartOptions::default()
-            })
-            .await
-            .unwrap();
-        assert!(context.polish.cursor_context.is_none());
-        backend.start().await.unwrap();
-        backend.start_dictation().await.unwrap();
-        backend.stop_dictation().await.unwrap();
-        let history = backend.history.list().unwrap();
-        assert_eq!(
-            history[0].app_bundle_id.as_deref(),
-            cfg!(target_os = "macos").then_some("com.apple.Terminal")
-        );
-        assert_eq!(
-            history[0].app_name.as_deref(),
-            Some(if cfg!(target_os = "macos") {
-                "Terminal"
-            } else {
-                "Terminal (com.apple.Terminal)"
-            })
-        );
-        assert_eq!(
-            host_context.1.load(Ordering::Acquire),
-            1,
-            "only the explicitly enabled capture may read a document"
-        );
+            let mut preferences = backend.get_preferences();
+            preferences.cursor_context_enabled = true;
+            backend.set_preferences(preferences).unwrap();
+            let context = backend
+                .capture_host_dictation_context(DictationStartOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(host_context.0.load(Ordering::Acquire), 2);
+            assert_eq!(host_context.1.load(Ordering::Acquire), 1);
+            assert_eq!(
+                context.polish.front_app.as_deref(),
+                Some("Terminal (com.apple.Terminal)")
+            );
+            assert!(context.polish.cursor_context.is_some());
+
+            let mut preferences = backend.get_preferences();
+            preferences.cursor_context_enabled = false;
+            backend.set_preferences(preferences).unwrap();
+            let context = backend
+                .capture_host_dictation_context(DictationStartOptions {
+                    cursor_context: Some("must not survive a disabled privacy switch".into()),
+                    ..DictationStartOptions::default()
+                })
+                .await
+                .unwrap();
+            assert!(context.polish.cursor_context.is_none());
+            backend.start().await.unwrap();
+            backend.start_dictation().await.unwrap();
+            backend.stop_dictation().await.unwrap();
+            let history = backend.history.list().unwrap();
+            assert_eq!(history[0].app_bundle_id.as_deref(), bundle_id);
+            assert_eq!(history[0].app_name.as_deref(), Some(name));
+            assert_eq!(
+                host_context.1.load(Ordering::Acquire),
+                1,
+                "only the explicitly enabled capture may read a document"
+            );
+        }
     }
 
     #[tokio::test]
@@ -16382,37 +16678,73 @@ mod tests {
             after: "引用乙".into(), selection: selection.clone(),
         };
         let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let host = DocumentHost { document: Some(document.clone()), reads: reads.clone() };
-        let options = DictationStartOptions { style_pack_id: Some(prefs.active_style_pack_id.clone()), ..Default::default() };
-        let frozen = backend.capture_dictation_context_with_host(&options, DictationContextPurpose::Dictation, &host).await.unwrap();
+        let host = DocumentHost {
+            document: Some(document.clone()),
+            reads: reads.clone(),
+        };
+        let options = DictationStartOptions {
+            style_pack_id: Some(prefs.active_style_pack_id.clone()),
+            ..Default::default()
+        };
+        let frozen = backend
+            .capture_dictation_context_with_host(
+                &options,
+                DictationContextPurpose::Dictation,
+                &host,
+                backend.deps.text_inserter.as_ref(),
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(frozen.polish.document_context.as_ref(), Some(&document));
         let wire = frozen.request_cursor_context().unwrap();
         let roundtrip = crate::host_document::CursorContext::from_request_input(&wire).unwrap();
         assert_eq!(roundtrip.selection, selection);
         let (system, user) = frozen.effective_polish_prompts("spoken-new-text");
-        assert!(system.contains("\"before\":") && system.contains("\"after\":") && system.contains("\"selection\":"));
-        assert!(system.contains("MIDDLE") && system.contains("FINAL"));
-        assert_eq!(system.matches("</cursor_context>").count(), 1);
-        assert!(!system.contains("<system>"));
-        assert!(user.contains("spoken-new-text"));
-        assert!(!user.contains("引用甲") && !user.contains("选区原文"));
+        assert!(!system.contains("</document>") && !system.contains("MIDDLE"));
+        assert!(user.contains("<document>") && user.contains("<before>") && user.contains("<after>") && user.contains("<selection>"));
+        assert!(user.contains("MIDDLE") && user.contains("FINAL"));
+        assert_eq!(user.matches("</document>").count(), 1);
+        assert!(!user.contains("<system>"));
+        assert!(user.contains("<speech>\nspoken-new-text\n</speech>"));
         assert_eq!(frozen.polish.style_pack_id, prefs.active_style_pack_id);
         let translated = frozen.clone().with_translation_requested(true);
         assert!(translated.polish.translation_active);
-        assert!(translated.effective_polish_prompts("spoken-new-text").0.contains("\"after\":"));
+        assert!(translated.effective_polish_prompts("spoken-new-text").1.contains("<after>"));
         assert_eq!(translated.polish.style_pack_id, frozen.polish.style_pack_id);
-        let unavailable = DocumentHost { document: None, reads: reads.clone() };
-        let ordinary = backend.capture_dictation_context_with_host(&options, DictationContextPurpose::Dictation, &unavailable).await.unwrap();
+        let unavailable = DocumentHost {
+            document: None,
+            reads: reads.clone(),
+        };
+        let ordinary = backend
+            .capture_dictation_context_with_host(
+                &options,
+                DictationContextPurpose::Dictation,
+                &unavailable,
+                backend.deps.text_inserter.as_ref(),
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(ordinary.polish.mode, frozen.polish.mode);
         assert_eq!(ordinary.uses_llm_polisher(), frozen.uses_llm_polisher());
         assert!(ordinary.polish.document_context.is_none());
         prefs.cursor_context_enabled = false;
         backend.set_preferences(prefs).unwrap();
         let before = reads.load(Ordering::Acquire);
-        let disabled = backend.capture_dictation_context_with_host(&options, DictationContextPurpose::Dictation, &host).await.unwrap();
+        let disabled = backend
+            .capture_dictation_context_with_host(
+                &options,
+                DictationContextPurpose::Dictation,
+                &host,
+                backend.deps.text_inserter.as_ref(),
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(reads.load(Ordering::Acquire), before);
         assert!(disabled.request_cursor_context().is_none());
-        assert!(!disabled.effective_polish_prompts("spoken-new-text").0.contains("<cursor_context>"));
+        assert!(!disabled.effective_polish_prompts("spoken-new-text").1.contains("<document>"));
         assert_eq!(frozen.polish.document_context, Some(document), "new capture must not mutate an earlier session");
     }
 
@@ -16544,31 +16876,59 @@ mod tests {
                 app: crate::app_style_routing::InputApp::macos(bundle, Some(name)).unwrap(),
                 kind: None, reads: reads.clone(),
             };
-            let context = backend.capture_dictation_context_with_host(
-                &options, DictationContextPurpose::Dictation, &host,
-            ).await.unwrap();
-            assert_eq!(context.polish.style_pack_id, preferences.active_style_pack_id);
-            let (system, _) = context.effective_polish_prompts("Fictional rename task");
-            assert!(system.starts_with(&format!("当前应用：{name}\n应用标识：macos:{bundle}\n")));
-            assert_eq!(system.matches("当前应用：").count(), 1);
-            assert_eq!(system.contains("本次输入将交给编程 Agent"), agent);
+            let context = backend
+                .capture_dictation_context_with_host(
+                    &options,
+                    DictationContextPurpose::Dictation,
+                    &host,
+                    backend.deps.text_inserter.as_ref(),
+                    None,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                context.polish.style_pack_id,
+                preferences.active_style_pack_id
+            );
+            let (system, user) = context.effective_polish_prompts("Fictional rename task");
+            assert!(!system.contains(name), "volatile app scene must not pollute static system prompt");
+            assert!(user.contains(&format!("<scene>应用：{name}")));
+            assert_eq!(user.matches("<scene>").count(), 1);
+            assert_eq!(user.contains("本次输入将交给编程 Agent"), agent);
         }
         let host = SceneHost {
             app: crate::app_style_routing::InputApp::macos("com.google.Chrome", Some("Chrome")).unwrap(),
             kind: Some(crate::browser_scene::BrowserInputKind::WebAskAnything), reads: reads.clone(),
         };
-        let context = backend.capture_dictation_context_with_host(
-            &options, DictationContextPurpose::Dictation, &host,
-        ).await.unwrap();
-        assert!(context.effective_polish_prompts("Fictional task").0.contains("网页 Ask anything 输入框"));
+        let context = backend
+            .capture_dictation_context_with_host(
+                &options,
+                DictationContextPurpose::Dictation,
+                &host,
+                backend.deps.text_inserter.as_ref(),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(context
+            .effective_polish_prompts("Fictional task")
+            .1
+            .contains("网页 Ask anything 输入框"));
         let before = reads.load(Ordering::Acquire);
         preferences.cursor_context_enabled = false;
         backend.set_preferences(preferences).unwrap();
-        let context = backend.capture_dictation_context_with_host(
-            &options, DictationContextPurpose::Dictation, &host,
-        ).await.unwrap();
+        let context = backend
+            .capture_dictation_context_with_host(
+                &options,
+                DictationContextPurpose::Dictation,
+                &host,
+                backend.deps.text_inserter.as_ref(),
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(reads.load(Ordering::Acquire), before);
-        assert!(!context.effective_polish_prompts("Fictional task").0.contains("网页 Ask anything 输入框"));
+        assert!(!context.effective_polish_prompts("Fictional task").1.contains("网页 Ask anything 输入框"));
     }
 
     #[tokio::test]
@@ -16664,7 +17024,7 @@ mod tests {
         assert!(history[0].final_text.is_empty());
         assert_eq!(history[0].has_audio_recording, Some(true));
         let wav =
-            std::fs::read(data_dir.path().join("recordings").join(format!("{id}.wav"))).unwrap();
+            crate::fs_ops::read(data_dir.path().join("recordings").join(format!("{id}.wav"))).unwrap();
         assert_eq!(crate::audio::decode_dictation_wav(&wav).unwrap(), pcm);
 
         let next = backend.start_external_dictation().await.unwrap();
@@ -16795,8 +17155,9 @@ mod tests {
             after: "然后再讨论".into(),
         };
         observation.publish(0, edit.clone());
-        let path = data_dir.path().join("expression-profile.json");
-        let saved = std::fs::read_to_string(&path).unwrap();
+        let saved = crate::store::debug_document_bytes(data_dir.path(), "expression-profile.json")
+            .expect("expression payload");
+        let saved = String::from_utf8(saved).unwrap();
         assert!(!saved.contains(text));
         assert!(backend.pending_corrections().is_empty());
         let mut prefs = backend.get_preferences();
@@ -16809,7 +17170,11 @@ mod tests {
             )
             .unwrap();
         observation.publish(0, edit);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        assert_eq!(
+            crate::store::debug_document_bytes(data_dir.path(), "expression-profile.json")
+                .expect("expression payload"),
+            saved.into_bytes()
+        );
         backend.shutdown().await.unwrap();
     }
 
@@ -17234,8 +17599,7 @@ mod tests {
             .await
             .unwrap();
         let file = backend.preferences.persistence_path().to_path_buf();
-        std::fs::remove_file(&file).unwrap();
-        std::fs::create_dir(&file).unwrap();
+        crate::store::fail_next_write(&file, false);
         assert!(backend
             .select_dictation_translation_target(session, "日本語".into())
             .is_err());
@@ -17250,7 +17614,6 @@ mod tests {
             backend.get_preferences().translation_target_language,
             "English"
         );
-        std::fs::remove_dir(&file).unwrap();
         backend.cancel_dictation(Some(session)).await.unwrap();
         backend.shutdown().await.unwrap();
     }
@@ -17437,7 +17800,7 @@ mod tests {
         assert_eq!(context.polish.translation_target_language, "English");
         assert!(context.polish.translation_active);
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -17671,7 +18034,7 @@ mod tests {
         assert!(saw_translation_finalization);
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -17711,7 +18074,7 @@ mod tests {
         assert!(!backend.list_history().unwrap()[0].translation_active);
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -17758,7 +18121,7 @@ mod tests {
         assert!(backend.list_history().unwrap()[0].translation_active);
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -18425,7 +18788,7 @@ mod tests {
         assert!(history[0].translation_active);
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -18490,7 +18853,7 @@ mod tests {
         );
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -18521,7 +18884,7 @@ mod tests {
             .await
             .unwrap();
         let blocked_path = data_dir.join("recordings").join(format!("{cloud}.wav"));
-        std::fs::create_dir_all(&blocked_path).unwrap();
+        crate::fs_ops::create_dir_all(&blocked_path).unwrap();
         assert_eq!(
             backend
                 .stop_dictation_session(cloud)
@@ -18535,7 +18898,7 @@ mod tests {
             .join("cloud-note-cleanup")
             .join(cloud.to_string())
             .exists());
-        std::fs::remove_dir(&blocked_path).unwrap();
+        crate::fs_ops::remove_dir(&blocked_path).unwrap();
         backend.shutdown().await.unwrap();
         backend.start().await.unwrap();
         assert!(!data_dir
@@ -18543,7 +18906,7 @@ mod tests {
             .join(cloud.to_string())
             .exists());
         backend.shutdown().await.unwrap();
-        std::fs::remove_dir_all(data_dir).unwrap();
+        crate::fs_ops::remove_dir_all(data_dir).unwrap();
     }
 
     #[tokio::test]
@@ -18623,17 +18986,17 @@ mod tests {
             assert!(backend.set_dictation_cloud_note(id, true).is_err());
             backend.shutdown().await.unwrap();
             // Crash recovery may only remove recordings with an explicit cleanup marker.
-            std::fs::create_dir_all(data_dir.join("cloud-note-cleanup")).unwrap();
-            std::fs::write(data_dir.join("cloud-note-cleanup").join(id.to_string()), "").unwrap();
+            crate::fs_ops::create_dir_all(data_dir.join("cloud-note-cleanup")).unwrap();
+            crate::fs_ops::write(data_dir.join("cloud-note-cleanup").join(id.to_string()), "").unwrap();
             let private_wav = data_dir.join("recordings").join(format!("{id}.wav"));
-            std::fs::write(&private_wav, "private").unwrap();
+            crate::fs_ops::write(&private_wav, "private").unwrap();
             let retained = data_dir.join("recordings/ordinary.wav");
-            std::fs::write(&retained, "ordinary").unwrap();
+            crate::fs_ops::write(&retained, "ordinary").unwrap();
             backend.start().await.unwrap();
             assert!(!private_wav.exists());
             assert!(retained.exists());
             backend.shutdown().await.unwrap();
-            std::fs::remove_dir_all(data_dir).unwrap();
+            crate::fs_ops::remove_dir_all(data_dir).unwrap();
         }
     }
 
@@ -18670,11 +19033,11 @@ mod tests {
             needle: &str,
             found: &mut Vec<std::path::PathBuf>,
         ) {
-            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            for entry in crate::fs_ops::read_dir(dir).unwrap().flatten() {
                 let path = entry.path();
-                if path.is_dir() {
+                if crate::fs_ops::is_dir(&path) {
                     files_containing(&path, needle, found);
-                } else if std::fs::read(&path)
+                } else if crate::fs_ops::read(&path)
                     .map(|bytes| bytes.windows(needle.len()).any(|w| w == needle.as_bytes()))
                     .unwrap_or(false)
                 {
@@ -18753,7 +19116,7 @@ mod tests {
             let mut stored = Vec::new();
             files_containing(&data_dir, "polished words", &mut stored);
             assert_eq!(stored.is_empty(), target == "cloud_note", "{target}");
-            std::fs::remove_dir_all(data_dir).unwrap();
+            crate::fs_ops::remove_dir_all(data_dir).unwrap();
         }
     }
 
@@ -18793,7 +19156,7 @@ mod tests {
                     .unwrap();
             }
             let expected = transcription.pcm();
-            assert_eq!(&std::fs::read(&path).unwrap()[44..], expected);
+            assert_eq!(&crate::fs_ops::read(&path).unwrap()[44..], expected);
             let result = backend.stop_dictation_session(session).await;
             assert_eq!(result.is_err(), fail);
             let history = backend.list_history().unwrap();
@@ -18802,13 +19165,13 @@ mod tests {
             assert_eq!(history[0].has_audio_recording, Some(fail));
             if fail {
                 assert_eq!(history[0].error_code.as_deref(), Some("transcribeFailed"));
-                assert_eq!(&std::fs::read(path).unwrap()[44..], expected);
+                assert_eq!(&crate::fs_ops::read(path).unwrap()[44..], expected);
             } else {
                 assert_eq!(history[0].final_text, "complete transcription");
                 assert!(!path.exists());
             }
             backend.shutdown().await.unwrap();
-            let _ = std::fs::remove_dir_all(data_dir);
+            let _ = crate::fs_ops::remove_dir_all(data_dir);
         }
     }
 
@@ -18938,7 +19301,7 @@ mod tests {
         assert_eq!(context.llm.provider_type, "deepseek");
         assert_eq!(context.llm.model.as_deref(), Some("llm-model-first"));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19031,7 +19394,7 @@ mod tests {
         );
         assert_eq!(activity[0].duration_ms, 1250);
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19090,7 +19453,7 @@ mod tests {
             result.polished_text
         );
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19199,7 +19562,7 @@ mod tests {
         assert_eq!(entry.llm_model.as_deref(), Some("omni-model"));
         assert!(entry.polish_ms.is_some());
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19253,7 +19616,7 @@ mod tests {
         assert_eq!(entry.llm_provider.as_deref(), Some("omni-failure-channel"));
         assert_eq!(entry.polish_ms, Some(600));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19331,7 +19694,7 @@ mod tests {
         assert!(history[0].polish_ms.is_some());
         assert_eq!(history[0].has_audio_recording, Some(false));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19392,7 +19755,7 @@ mod tests {
         assert_eq!(history[0].error_code, None);
         assert_eq!(history[0].polish_ms, None);
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19652,7 +20015,7 @@ mod tests {
         assert!(history[0].llm_provider.is_none());
         assert!(history[0].polish_ms.is_none());
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19766,7 +20129,7 @@ mod tests {
         assert_eq!(retained[0].id, last.to_string());
         assert!(!retained.iter().any(|row| row.id == session_id.to_string()));
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -19825,12 +20188,16 @@ mod tests {
         backend.shutdown().await.unwrap();
     }
 
-    #[cfg(target_os = "windows")]
     #[tokio::test]
     async fn unconfigured_cloud_capture_switches_only_with_an_installed_local_model() {
         let data_dir = TestDataDir::new("unconfigured-cloud-local-switch");
-        let mut backend =
-            backend_with_dictation_engine(data_dir.path().to_path_buf(), Arc::new(FakeEngine));
+        let mut backend = backend_with_config_and_engine(
+            BackendConfig {
+                data_dir: data_dir.path().to_path_buf(),
+                ..BackendConfig::for_profile(crate::PlatformProfile::windows())
+            },
+            Arc::new(FakeEngine),
+        );
         backend.deps.services.model_store = Some(Arc::new(
             crate::ModelStore::new(
                 crate::ModelStoreConfig::new(data_dir.path().join("models")).unwrap(),
@@ -19862,13 +20229,13 @@ mod tests {
             .unwrap()
             .model_dir(&target)
             .unwrap();
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs_ops::create_dir_all(&dir).unwrap();
         for (file, bytes) in [
             (crate::MODEL_READY_SENTINEL, "ready"),
             ("model.int8.onnx", "model"),
             ("tokens.txt", "tokens"),
         ] {
-            std::fs::write(dir.join(file), bytes).unwrap();
+            crate::fs_ops::write(dir.join(file), bytes).unwrap();
         }
         let local = capture().await.unwrap();
         assert_eq!(local.asr.provider_type, "sherpa-onnx-local");
@@ -20160,7 +20527,7 @@ mod tests {
         assert_eq!(history[0].has_audio_recording, Some(true));
         assert!(history[0].asr_ms.is_some());
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -20216,7 +20583,7 @@ mod tests {
         assert!(backend.start_dictation().await.is_err());
         assert_eq!(backend.list_history().unwrap().len(), 2);
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -20289,7 +20656,7 @@ mod tests {
         assert_eq!(backend.snapshot().dictation.phase, DictationPhase::Idle);
         assert!(backend.list_activity().unwrap().is_empty());
 
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
 
     #[tokio::test]
@@ -20911,9 +21278,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn native_terminal_errors_retain_cleanup_only_on_windows() {
-        struct FailedTerminalSession(Arc<AtomicBool>);
+    async fn native_terminal_errors_follow_session_cleanup_ownership() {
+        struct FailedTerminalSession {
+            retains_cleanup: bool,
+            cancel_fails: AtomicBool,
+            cancels: AtomicU64,
+        }
         impl TextInsertionSession for FailedTerminalSession {
+            fn retains_cleanup_on_terminal_error(&self) -> bool {
+                self.retains_cleanup
+            }
             fn write(
                 &self,
                 _: String,
@@ -20932,7 +21306,8 @@ mod tests {
                 })
             }
             fn cancel(&self) -> BoxFuture<'static, Result<(), BackendError>> {
-                let fails = self.0.load(Ordering::Acquire);
+                self.cancels.fetch_add(1, Ordering::AcqRel);
+                let fails = self.cancel_fails.load(Ordering::Acquire);
                 boxed(async move {
                     if fails {
                         Err(BackendError::new(
@@ -20945,7 +21320,7 @@ mod tests {
                 })
             }
         }
-        struct FailedTerminalInserter(Arc<AtomicBool>);
+        struct FailedTerminalInserter(Arc<FailedTerminalSession>);
         impl TextInserter for FailedTerminalInserter {
             fn begin(
                 &self,
@@ -20953,19 +21328,24 @@ mod tests {
                 _: Arc<DictationContext>,
             ) -> BoxFuture<'static, Result<Arc<dyn TextInsertionSession>, BackendError>>
             {
-                let session: Arc<dyn TextInsertionSession> =
-                    Arc::new(FailedTerminalSession(Arc::clone(&self.0)));
+                let session: Arc<dyn TextInsertionSession> = self.0.clone();
                 boxed(async { Ok(session) })
             }
         }
 
-        for finish in [true, false] {
+        for (retains_cleanup, finish) in
+            [(true, true), (true, false), (false, true), (false, false)]
+        {
             let data_dir = TestDataDir::new("native-terminal-error");
-            let cancel_fails = Arc::new(AtomicBool::new(true));
+            let native = Arc::new(FailedTerminalSession {
+                retains_cleanup,
+                cancel_fails: AtomicBool::new(true),
+                cancels: AtomicU64::new(0),
+            });
             let mut deps = BackendDependencies::unsupported();
             deps.host_actions = Arc::new(FakeHost::default());
             deps.credential_store = llm_configured_credentials();
-            deps.text_inserter = Arc::new(FailedTerminalInserter(Arc::clone(&cancel_fails)));
+            deps.text_inserter = Arc::new(FailedTerminalInserter(Arc::clone(&native)));
             deps.dictation_engine = Arc::new(crate::testing::FixtureDictationEngine::successful(
                 "raw", "final",
             ));
@@ -20980,30 +21360,61 @@ mod tests {
             .unwrap();
             backend.start().await.unwrap();
             let session_id = backend.start_dictation().await.unwrap();
-            let error = if finish {
-                backend.stop_dictation().await.unwrap_err()
-            } else {
-                backend
-                    .cancel_dictation(Some(session_id))
+            let preparation = backend.text_insertions.lock().unwrap()[&session_id].clone();
+            let insertion = preparation.await.unwrap();
+            if finish {
+                let error = backend
+                    .finish_text_insertion(session_id, "final".into())
                     .await
-                    .unwrap_err()
+                    .unwrap_err();
+                assert_eq!(error.code, BackendErrorCode::Platform);
+                assert_eq!(
+                    insertion.terminal.load(Ordering::Acquire),
+                    if retains_cleanup { 0 } else { 3 }
+                );
+                assert_eq!(
+                    backend
+                        .text_insertions
+                        .lock()
+                        .unwrap()
+                        .contains_key(&session_id),
+                    retains_cleanup
+                );
+            }
+            let cancelled = backend.cancel_dictation(Some(session_id)).await;
+            if retains_cleanup || !finish {
+                assert_eq!(cancelled.unwrap_err().code, BackendErrorCode::Platform);
+            } else {
+                cancelled.unwrap();
+            }
+            let expected_cancels = if retains_cleanup {
+                3
+            } else if finish {
+                0
+            } else {
+                1
             };
-            assert_eq!(error.code, BackendErrorCode::Platform);
+            assert_eq!(native.cancels.load(Ordering::Acquire), expected_cancels);
+            assert_eq!(
+                insertion.cleanup_retry_running.load(Ordering::Acquire),
+                retains_cleanup
+            );
             assert_eq!(
                 backend
                     .text_insertions
                     .lock()
                     .unwrap()
                     .contains_key(&session_id),
-                cfg!(target_os = "windows"),
+                retains_cleanup
             );
-            if cfg!(target_os = "windows") {
+            drop(insertion);
+            if retains_cleanup {
                 assert_eq!(
                     backend.start_dictation().await.unwrap_err().code,
                     BackendErrorCode::Busy
                 );
             }
-            cancel_fails.store(false, Ordering::Release);
+            native.cancel_fails.store(false, Ordering::Release);
             tokio::time::timeout(std::time::Duration::from_secs(2), async {
                 while backend
                     .text_insertions
@@ -23056,7 +23467,7 @@ mod tests {
         assert!(backend.list_history().unwrap()[0].translation_active);
 
         backend.shutdown().await.unwrap();
-        let _ = std::fs::remove_dir_all(data_dir);
+        let _ = crate::fs_ops::remove_dir_all(data_dir);
     }
     fn runtime_restore_backend() -> TestBackend {
         runtime_restore_backend_with_polisher(Arc::new(
@@ -23126,7 +23537,7 @@ mod tests {
         let gate = crate::cloud_sync_e2ee_store::gate::open_for_data_dir(backend._data_dir.path())
             .unwrap();
         drop(gate.begin_mutation().unwrap()); // model an interrupted save that requires reconciliation
-        let before = std::fs::read(
+        let before = crate::fs_ops::read(
             backend
                 ._data_dir
                 .path()
@@ -23139,7 +23550,7 @@ mod tests {
             DocumentError::RuntimeBusy
         );
         assert_eq!(
-            std::fs::read(
+            crate::fs_ops::read(
                 backend
                     ._data_dir
                     .path()
@@ -23346,9 +23757,9 @@ mod tests {
     #[tokio::test]
     async fn blocked_startup_does_not_require_a_usable_temporary_directory() {
         let fixture = TestDataDir::new("blocked-no-temp");
-        std::fs::create_dir_all(fixture.path()).unwrap();
+        crate::fs_ops::create_dir_all(fixture.path()).unwrap();
         let file = fixture.path().join("not-a-directory");
-        std::fs::write(&file, b"untouched").unwrap();
+        crate::fs_ops::write(&file, b"untouched").unwrap();
         let original = fixture.path().join("original-user-data");
         let error = BackendError::new(BackendErrorCode::Persistence, "storage unavailable");
         let backend = OpenLessBackend::blocked_startup_at(
@@ -23367,7 +23778,7 @@ mod tests {
         assert_eq!(backend.start().await.unwrap_err().code, error.code);
         assert_eq!(backend.ensure_runtime_ready().unwrap_err().code, error.code);
         assert!(!original.exists());
-        assert_eq!(std::fs::read(file).unwrap(), b"untouched");
+        assert_eq!(crate::fs_ops::read(file).unwrap(), b"untouched");
     }
 
     #[tokio::test]
@@ -23658,7 +24069,11 @@ mod tests {
         assert!(retry.expression_recorded);
         let another = backend.begin_history_learning(&entry.id).unwrap();
         assert!(!backend.submit_history_learning(&another.token, corrected.into(), false, true).unwrap().expression_recorded);
-        let stored = std::fs::read_to_string(backend.config.data_dir.join("expression-profile.json")).unwrap();
+        let stored = String::from_utf8(
+            crate::store::debug_document_bytes(&backend.config.data_dir, "expression-profile.json")
+                .unwrap(),
+        )
+        .unwrap();
         assert!(!stored.contains(original));
         assert!(!stored.contains("今天"));
         let document: serde_json::Value = serde_json::from_str(&stored).unwrap();

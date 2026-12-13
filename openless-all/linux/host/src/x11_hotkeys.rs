@@ -272,7 +272,10 @@ impl X11HotkeyListener {
         let api = X11Api::load()?;
         let queue = Arc::new(Mutex::new(VecDeque::new()));
         let waker: Arc<Mutex<Option<std::thread::Thread>>> = Arc::new(Mutex::new(None));
-        let desired = Arc::new(Mutex::new(HotkeyRuntimeTarget::from(preferences)));
+        let desired = Arc::new(Mutex::new(HotkeyRuntimeTarget::from_preferences(
+            preferences,
+            &crate::default_linux_platform_profile(),
+        )));
         let active = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
 
@@ -321,7 +324,10 @@ impl X11HotkeyListener {
     }
 
     pub fn sync_preferences(&self, preferences: &UserPreferences) {
-        let next = HotkeyRuntimeTarget::from(preferences);
+        let next = HotkeyRuntimeTarget::from_preferences(
+            preferences,
+            &crate::default_linux_platform_profile(),
+        );
         let mut guard = self.desired.lock().unwrap();
         if *guard != next {
             *guard = next;
@@ -509,9 +515,12 @@ mod tests {
             },
             ..Default::default()
         };
-        let specs = collect_grab_specs(&HotkeyRuntimeTarget::from(&prefs));
-        assert!(specs
-            .iter()
-            .any(|spec| spec.action == X11Action::SkipAuto && spec.symbol == 0x20 && spec.states == 12));
+        let specs = collect_grab_specs(&HotkeyRuntimeTarget::from_preferences(
+            &prefs,
+            &crate::default_linux_platform_profile(),
+        ));
+        assert!(specs.iter().any(|spec| spec.action == X11Action::SkipAuto
+            && spec.symbol == 0x20
+            && spec.states == 12));
     }
 }

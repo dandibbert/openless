@@ -180,21 +180,14 @@ impl LinuxSelectionBridge for Fcitx5SelectionBridge {
 
 #[derive(Clone)]
 struct LinuxSelectionTarget {
-    // The UUID is the Core session/ticket generation. Every Host effect checks
-    // it before touching the retained native input context in the plugin.
     session_id: SessionId,
     source_text: String,
-    // Retained only after an acknowledged apply, so revert cannot delete text
-    // for a preview that was never committed.
     replacement_text: Option<String>,
     uncertain_write: Option<BackendError>,
 }
 
 pub struct LinuxSelectionRuntime {
     bridge: Arc<dyn LinuxSelectionBridge>,
-    // Core owns Capturing/Preview/Applying/Completed. This mutex serializes the
-    // single opaque fcitx5 target and prevents stale async calls from replacing
-    // the ticket installed by a newer session.
     target: Arc<Mutex<Option<LinuxSelectionTarget>>>,
 }
 
@@ -204,7 +197,21 @@ impl Default for LinuxSelectionRuntime {
     }
 }
 
+struct GuardedBridge { inner:Arc<dyn LinuxSelectionBridge>,claim:Arc<dyn Fn()->bool+Send+Sync> }
+impl LinuxSelectionBridge for GuardedBridge {
+    fn capture_target(&self,id:SessionId)->Result<String,BackendError>{self.inner.capture_target(id)}
+    fn apply_target(&self,id:SessionId,source:&str,replacement:&str)->Result<InsertOutcome,BackendError>{
+        if !(self.claim)(){return Err(BackendError::new(BackendErrorCode::Cancelled,"Selection operation was revoked before dispatch"));}
+        self.inner.apply_target(id,source,replacement)
+    }
+    fn revert_target(&self,id:SessionId)->Result<(),BackendError>{self.inner.revert_target(id)}
+    fn cancel_target(&self,id:SessionId)->Result<(),BackendError>{self.inner.cancel_target(id)}
+}
 impl LinuxSelectionRuntime {
+    pub fn apply_guarded(&self,id:SessionId,source:String,replacement:String,claim:Arc<dyn Fn()->bool+Send+Sync>)->BoxFuture<'static,Result<InsertOutcome,BackendError>>{
+        let guarded=Self{bridge:Arc::new(GuardedBridge{inner:self.bridge.clone(),claim}),target:self.target.clone()};
+        guarded.apply(id,source,replacement)
+    }
     pub fn new() -> Self {
         Self::with_bridge(Arc::new(Fcitx5SelectionBridge {
             require_focus: false,
@@ -298,17 +305,6 @@ impl SelectionRuntimeAdapter for LinuxSelectionRuntime {
                     replacement_text: None,
                     uncertain_write: None,
                 });
-                // Honest `source_app`: fcitx5 exposes the surrounding text via
-                // DBus but gives the host no reliable foreground-application
-                // identity that holds across both X11 and Wayland clients, and
-                // the PRIMARY/clipboard cannot prove the original control is
-                // still the current focus. There is no IBus/global-hotkey
-                // fallback by design (Linux supports fcitx5 only), so we report
-                // the app as unknown instead of faking an identity. Post-insertion
-                // edit observation for streamed dictation is likewise unsupported
-                // on Linux: Core's Noop HostContextAdapter/EditObservationAdapter
-                // (the factory does not inject real ones) keep those use-cases on
-                // the explicit `Unsupported` path rather than simulating edits.
                 Ok(SelectionCapture {
                     text,
                     source_app: None,

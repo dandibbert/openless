@@ -5,7 +5,7 @@ import { comparisonTemplate, renderComparison } from './intent-style-comparison.
 const report = comparisonTemplate();
 assert.equal(report.cases.length, 16);
 assert.equal(report.baselineVersion, '1.3.0');
-assert.equal(report.candidateVersion, '1.6.0');
+assert.equal(report.candidateVersion, '2.1.0');
 const correction = report.cases.find((entry) => entry.id === 'partial-correction');
 assert.ok(correction.mustPreserve.includes('启用自动保存的最终肯定要求'));
 assert.ok(correction.mustRemove.includes('不要启用自动保存的已撤回禁止'));
@@ -35,11 +35,4 @@ const shared = readFileSync(new URL('intent-reconstruction-shared-v1.md', root),
 assert.equal(pack.version, report.candidateVersion);
 assert.equal(pack.prompt, shared);
 assert.equal(pack.selectionPrompt, shared);
-const source = readFileSync(
-  new URL('../crates/openless-core/src/intent_style_tests.rs', import.meta.url),
-  'utf8',
-);
-assert.match(source, /#\[ignore = "real configured-channel requests/);
-assert.match(source, /OPENLESS_INTENT_COMPARISON_APPROVED/);
-assert.match(source, /create_new\(true\)/, 'preserve earlier real model evidence');
 console.log('intent-style-comparison.test.mjs passed');

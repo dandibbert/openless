@@ -12,6 +12,7 @@ const canonicalWorkflows = ['build.yml', 'ci.yml', 'distribute.yml', 'release.ym
 const allowedWorkflows = new Set([
   ...canonicalWorkflows,
   'ios-dev-ipa.yml',
+  'linux-packages.yml',
   'test-macos-audio-fix.yml',
 ]);
 const workflowFiles = readdirSync(workflowsDir)
@@ -42,6 +43,12 @@ for (const wfName of canonicalWorkflows) {
     `${wfName} must default to top-level permissions.contents = read`,
   );
 
+  if (wfName === 'ios-dev-ipa.yml') {
+    assert.deepEqual(Object.keys(doc.on).sort(), ['push', 'workflow_dispatch']);
+    assert.deepEqual(doc.on.push.branches, ['design/mobile-ios-ui-baseline']);
+    continue;
+  }
+
   // Inside reusable workflows, github.event_name inherits the caller's trigger
   // (e.g. 'push' or 'workflow_dispatch'), never 'workflow_call'.
   assert.doesNotMatch(
@@ -49,6 +56,26 @@ for (const wfName of canonicalWorkflows) {
     /github\.event_name\s*==\s*['"]workflow_call['"]/,
     `${wfName} must not check github.event_name == 'workflow_call' (use a workflow_call-only input instead)`,
   );
+
+  if (wfName === 'ci.yml') {
+    const { jobs } = doc;
+    assert.ok(jobs['ci-gate'].needs.includes('linux-packages'));
+    assert.equal(jobs['linux-packages'].uses, './.github/workflows/linux-packages.yml');
+    assert.ok(!doc.on.workflow_dispatch.inputs.platform.options.includes('ios'));
+    assert.ok(!Object.hasOwn(jobs.plan.outputs, 'ios'));
+    for (const iosJob of ['ios', 'ios-build']) {
+      assert.ok(!Object.hasOwn(jobs, iosJob));
+      assert.ok(!jobs['ci-gate'].needs.includes(iosJob));
+    }
+    assert.doesNotMatch(raw, /\bneeds\.ios(?:-build)?\./);
+  }
+
+  if (wfName === 'build.yml') {
+    assert.equal(doc.jobs.linux.uses, './.github/workflows/linux-packages.yml');
+    assert.deepEqual(doc.on.schedule, [{ cron: '0 20 * * *' }]);
+    assert.ok(doc.on.workflow_dispatch.inputs.platform.options.includes('ios'));
+    assert.ok(Object.hasOwn(doc.jobs, 'ios'));
+  }
 
   for (const [jobId, job] of Object.entries(doc.jobs ?? {})) {
     const qualified = `${wfName}:${jobId}`;
@@ -60,7 +87,6 @@ for (const wfName of canonicalWorkflows) {
       );
     }
 
-      // Privileged jobs must neither execute third-party actions nor run npm lifecycle scripts
       if (hasWrite) {
         for (const step of job.steps ?? []) {
           if (!step.uses) continue;
@@ -129,7 +155,7 @@ for (const actionName of readdirSync(actionsDir)) {
   assert.ok(existsSync(actionPath), `Missing action.yml in ${actionName}`);
   const doc = yaml.load(readFileSync(actionPath, 'utf8'));
   for (const step of doc.runs?.steps ?? []) {
-    if (step.uses && !step.uses.startsWith('actions/')) {
+    if (step.uses && !step.uses.startsWith('actions/') && !step.uses.startsWith('./')) {
       assert.match(
         step.uses,
         /@[0-9a-f]{40}$/,

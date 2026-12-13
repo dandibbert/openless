@@ -3,9 +3,6 @@ import { siwcKo as siwc } from './siwc';
 import type { zhCN } from './zh-CN';
 import { en } from './en';
 
-// 한국어 (Beta) — AI 기계 번역 기반. 원어민 검토를 권장합니다.
-// 구조는 zh-CN.ts 를 따릅니다. 새 key 를 추가할 때 ja.ts / ko.ts 도 동시에
-// 갱신해 주세요(갱신되지 않은 key 는 ...en 으로 영어로 fallback 됩니다).
 import { uiRefinementKo as uiRefinement } from './uiRefinement';
 import { experimentalAsrEn as experimentalAsr } from './experimentalAsr';
 
@@ -1056,13 +1053,15 @@ export const ko: typeof zhCN = {
       },
       structured: {
         name: '명확한 구조',
-        desc: '개발 협업, 기술 문제 해결, 제품 피드백을 정확한 용어와 명확한 구조로 정리합니다.',
-        sample: '1. 주제 1\na. 포인트\nb. 포인트\n2. 주제 2\na. 포인트\nb. 포인트',
+        desc: '완전한 구조화와 AI 코딩 지원을 결합해 오류를 교정하고 제목·번호 계층으로 정리합니다.',
+        sample:
+          '1. 핵심 목표 및 모듈 변경\n   (a) 실행 흐름 분리...\n   (b) 정확한 파라미터 유지...',
       },
       formal: {
         name: '정식 표현',
-        desc: '업무 커뮤니케이션과 메일에 적합. 더 전문적이고 완성도 높은 문체.',
-        sample: '메일 시나리오에서 인사말과 맺음말을 자동 인식. 공허한 상투어는 추가하지 않습니다.',
+        desc: '명확한 정리와 격식 있는 경어 문체를 결합해 높임말과 예의를 갖춘 공식 문장으로 다듬습니다.',
+        sample:
+          '정중한 높임말과 공손한 경어 표현을 적용해 단정하고 명확한 업무 보고·소통문을 작성합니다.',
       },
     },
     pack: {
@@ -1081,7 +1080,7 @@ export const ko: typeof zhCN = {
       uploadIcon: '{{name}}의 SVG 아이콘 업로드',
       resetIcon: '기본 아이콘 복원',
       iconSaved: '아이콘이 저장되었습니다',
-      iconInvalid: '외부 리소스가 없는 유효한 SVG 아이콘을 선택하세요(최대 256 KB).',
+      iconInvalid: '외부 리소스가 없는 유효한 SVG 아이콘을 선택하세요(최대 256 KB).',
       iconSaveFailed: '아이콘을 저장하지 못했습니다. 다시 시도하세요.',
 
       selectionListTitle: '선택 영역 다듬기 스타일',
@@ -1538,9 +1537,6 @@ export const ko: typeof zhCN = {
       microphoneDialogDesc:
         '목소리를 받을 수 있는 마이크를 선택하세요. 미터가 움직이지 않으면 다른 마이크를 시도하세요.',
       microphoneMonitorError: '입력 레벨 모니터링 실패: {{message}}',
-      macosVoiceIsolationTitle:
-        'macOS 음성 분리가 켜져 있어 음성이 차단될 수 있습니다. 표준 모드로 전환하세요',
-      macosVoiceIsolationAction: '마이크 모드 변경',
       capsuleLabel: '녹음 캡슐',
       capsuleDesc: '녹음 / 전사 중 화면 하단에 반투명 캡슐을 표시합니다.',
       capsuleTranscriptLabel: '실시간 원문 표시',
@@ -1575,8 +1571,9 @@ export const ko: typeof zhCN = {
         androidEffectsHint: '기기의 에코 제거, 소음 억제와 자동 게인을 사용합니다.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint: '처리 전후의 녹음 스펙트럼을 비교합니다.',
-        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
+        spectrumHint:
+          '처리 전후의 녹음 스펙트럼을 비교합니다.',
+        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: '녹음 대기 중',
         presets: 'Equalizer presets',
         choosePreset: 'Choose a preset',
@@ -1798,6 +1795,8 @@ export const ko: typeof zhCN = {
         '실제 요청을 보내 현재 설정을 확인합니다. 서비스 사용량이 차감될 수 있습니다. 설정을 저장해도 자동으로 확인하지 않습니다.',
       validationHintOmni:
         '텍스트 연결 요청을 수동으로 보내며, 서버 사용량 한도를 소모할 수 있습니다.',
+      validationHintRealtime:
+        '오디오 전송, 마이크 사용, 응답 생성 없이 Realtime 연결과 모델 설정을 확인합니다. 이후 짧게 녹음하여 실제 받아쓰기 품질을 확인하세요.',
       autoSaveHint:
         '변경 사항은 자동으로 저장됩니다. 설정을 마친 후 연결을 직접 확인할 수 있습니다.',
       nameHint:
@@ -1853,7 +1852,48 @@ export const ko: typeof zhCN = {
       asrProviderDesc: '전환 시 해당하는 자격 증명이 자동 선택됩니다.',
       asrTitle: 'ASR 음성(전사)',
       asrDesc: '녹음된 음성을 텍스트로 전사합니다.',
+      realtimeOptions: {
+        bearer: 'Bearer (기본 키)',
+        apiKey: 'API-Key (기본 키)',
+        headers: '추가 Headers만 사용',
+        minimal: 'minimal (문서상 최저)',
+        low: 'low',
+        medium: 'medium',
+        high: 'high',
+        xhigh: 'xhigh',
+        authLabel: 'Realtime 인증 방식',
+        bearerHint:
+          '기본 키를 Authorization: Bearer에 넣습니다. 추가 Headers는 인증을 덮어쓰지 않습니다.',
+        apiKeyHint: '기본 키를 api-key 헤더에 넣습니다. 추가 Headers는 인증을 덮어쓰지 않습니다.',
+        headersHint:
+          '명시적으로 입력한 추가 Headers만 보냅니다. 기본 키는 비워 둘 수 있습니다. 아래에 서비스가 요구하는 인증 헤더를 입력하세요.',
+        effortLabel: '추론 수준',
+        effortHint:
+          'Auto는 모델 기능에 따릅니다. omit은 필드를 보내지 않고 서비스 기본값을 사용합니다. none은 공개 열거형에 없는 실험 옵션입니다. 낮은 추론은 생각 끄기와 다릅니다.',
+        auto: 'Auto (기능에 따름, 기본값)',
+        omit: 'omit (서비스 기본값)',
+        none: 'none (실험)',
+        fallbackLabel: 'none 미지원 시 low로 한 번 전환',
+        fallbackHint:
+          'none을 명시적으로 거부하는 프로토콜/매개변수 오류에만 적용됩니다. 네트워크 시간 초과, 할당량 등 다른 오류에는 전환하지 않습니다.',
+        configError:
+          'Realtime 옵션을 읽거나 저장하지 못했습니다. 다시 읽거나 이 제공업체의 옵션을 초기화하세요.',
+        retry: '다시 읽기',
+        reset: '옵션 초기화',
+        optionalKey: '기본 API 키 (Headers 전용 모드에서는 선택 사항)',
+        modelCandidates: '모델 후보 불러오기',
+        modelCandidatesHint:
+          '후보는 내장 목록 또는 서비스 응답에서 가져옵니다. 계정의 모든 사용 가능 모델을 의미하지 않습니다. 선택한 설정을 검증하세요.',
+        openaiNotice:
+          '텍스트를 출력하는 OpenAI GA Realtime 호환 프로토콜입니다. 16 kHz 녹음을 연속으로 24 kHz로 변환해 보냅니다. 기본 API 루트: https://api.openai.com/v1. 사용자 지정 주소도 같은 프로토콜을 지원해야 하며 모든 WebSocket이 호환되는 것은 아닙니다.',
+        dashscopeNotice:
+          'Qwen 3.5 / 3.8 Realtime 텍스트 정리, 16 kHz PCM 업로드. 기본 공개 주소: wss://dashscope.aliyuncs.com/api-ws/v1/realtime. Qwen 3.8은 워크스페이스 전용 도메인이 필요합니다. 음성만 처리하며 선택 영역 질문 등 텍스트 작업은 별도 텍스트 모델을 사용합니다.',
+        legacyNotice:
+          '이전 Qwen3 Realtime 텍스트 정리, 16 kHz PCM. 기본 주소: wss://dashscope.aliyuncs.com/api-ws/v1/realtime. 새 프로토콜과 분리되며 OpenAI 추론 값을 보내지 않습니다. 텍스트 보조 작업은 별도 모델을 사용합니다.',
+      },
       omniTitle: '멀티모달 모델',
+      openaiRealtimeOmniNotice:
+        '텍스트를 출력하는 OpenAI GA Realtime 호환 프로토콜입니다. 16 kHz 녹음을 연속으로 24 kHz로 변환해 보냅니다. 기본 API 루트: https://api.openai.com/v1. 사용자 지정 주소도 같은 프로토콜을 지원해야 하며 모든 WebSocket이 호환되는 것은 아닙니다.',
       omniDesc:
         '하나의 모델이 프롬프트 + 오디오를 받아 최종 텍스트를 한 번에 출력합니다(실험적 파이프라인).',
       pipelineModeLabel: '인식 파이프라인',
@@ -1922,6 +1962,9 @@ export const ko: typeof zhCN = {
         asrLocalQwen3C: '로컬 Qwen3-ASR(C / CPU)',
         asrAppleSpeech: 'Apple 음성 (macOS)',
         omniOpenai: 'OpenAI (오디오 지원)',
+        omniOpenaiRealtime: 'OpenAI GA 호환 Realtime',
+        omniDashscopeRealtime: 'DashScope Realtime (Qwen 3.5 / 3.8)',
+        omniDashscopeRealtimeLegacy: 'DashScope Realtime (이전 Qwen3)',
         omniGemini: 'Google Gemini',
         omniDashscope: 'Alibaba DashScope Omni',
       },
@@ -1946,6 +1989,12 @@ export const ko: typeof zhCN = {
       asrAdvancedEnableItnLabel: '숫자 정규화 (enable_itn)',
       asrAdvancedEnableItnHint:
         '구어 숫자/단위를 아라비아 숫자로 정규화합니다(예: "이천이십육" → "2026"). 끄면 원문을 유지합니다.',
+      asrAdvancedEnableDdcLabel: '간투사 제거 (enable_ddc)',
+      asrAdvancedEnableDdcHint:
+        'Volcengine ASR 인식 단계에서 군말, 망설임, 말더듬을 자동으로 필터링합니다.',
+      asrAdvancedEnableNonstreamLabel: '2패스 인식 (enable_nonstream)',
+      asrAdvancedEnableNonstreamHint:
+        '휴지 구간이나 발화 끝에서 비스트리밍 고정밀 재인식을 실행해 정확도를 높입니다(발화 끝에 약간의 지연이 발생할 수 있습니다).',
       volcengineAppKeyLabel: 'APP ID',
       volcengineAccessKeyLabel: 'Access Token',
       volcengineApiKeyLabel: 'API Key',
@@ -2020,6 +2069,9 @@ export const ko: typeof zhCN = {
       serviceTierLabel: 'Ark 저지연 추론(fast)',
       serviceTierHint:
         '지원되는 Ark 모델에서만 사용할 수 있으며, 지원되지 않는 모델은 400을 반환할 수 있습니다.',
+      openaiServiceTierLabel: 'OpenAI Fast 모드',
+      openaiServiceTierHint:
+        'Fast 모드는 요금이 더 높습니다. https://developers.openai.com/api/docs/pricing 를 참고하세요. 지원하지 않는 모델이나 지역은 오류를 반환합니다.',
       responsesThinkingHint:
         '일부 모델은 사고를 줄일 수만 있으며 완전히 끌 수 없습니다. 추론 요청에는 온도를 보내지 않습니다.',
       messagesThinkingHint:
@@ -2078,6 +2130,8 @@ export const ko: typeof zhCN = {
       validateSuccess: '연결 확인을 통과했습니다.',
       validateSuccessOmni:
         '텍스트 연결은 통과했습니다. 오디오 받아쓰기가 된다는 뜻은 아닙니다. 짧은 녹음으로 확인하세요.',
+      validateSuccessRealtime:
+        'Realtime 세션 연결과 모델 설정 확인을 통과했습니다. 짧게 녹음하여 받아쓰기 품질을 확인하세요.',
       validateFailed: '연결 확인에 실패했습니다.',
       providerHttpStatus:
         '공급자가 {{status}} 를 반환했습니다. API Key 권한 또는 Endpoint 를 확인해 주세요.',
@@ -2766,7 +2820,7 @@ export const ko: typeof zhCN = {
     foundryPrepareModelSkipped: '모델이 이미 다운로드되어 다운로드 단계를 건너뜀',
     foundryPrepareDone: '완료',
     foundryPrepareWaiting: '대기 중',
-    foundryApproxSizeMb: '약 {{mb}} MB',
+    foundryApproxSizeMb: '약 {{mb}} MB',
     foundryLanguageLabel: '인식 언어',
     foundryLanguageAuto: '자동',
     foundryLanguageZh: '중국어 zh',
@@ -2848,7 +2902,7 @@ export const ko: typeof zhCN = {
       '오디오 길이 {{audio}}s · 로드 {{load}}s · 추론 {{transcribe}}s · 백엔드 {{backend}}',
     testFailed: '테스트 실패',
     engineStatusLabel: '메모리에 있는 엔진',
-    engineLoaded: '로드됨: {{model}}(약 1.2-3.4 GB 메모리 사용)',
+    engineLoaded: '로드됨: {{model}}(약 1.2-3.4 GB 메모리 사용)',
     engineUnloaded: '로드되지 않음(첫 받아쓰기 시 약 3-5 초 로드 필요)',
     loadNow: '지금 로드',
     releaseNow: '지금 해제',

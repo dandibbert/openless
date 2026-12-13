@@ -87,6 +87,7 @@ Common Options:
   --macos-runner <runner>       macOS ARM64 cloud runner override (macos-latest | xcode-27)
   --ref <branch|tag>            Git ref for --cloud builds (default: current branch)
   --wait                        Wait for --cloud run completion
+  --reuse                       Reuse available verified Linux cloud packages for the same branch and commit
   --download <dir>              Download artifacts after --cloud run finishes
   --dry-run                     Print resolved commands without executing them
 `);
@@ -103,6 +104,7 @@ async function handlePlatformBuild(platformArg, flags) {
       macosRunner: typeof flags['macos-runner'] === 'string' ? flags['macos-runner'] : '',
       smoke: asBool(flags.smoke),
       wait: asBool(flags.wait),
+      reuse: asBool(flags.reuse),
       downloadDir: typeof flags.download === 'string' ? flags.download : '',
       dryRun,
     });
@@ -156,6 +158,8 @@ async function handlePlatformBuild(platformArg, flags) {
       return buildLinux({
         mode,
         packageArtifacts: !asBool(flags['no-package']),
+        format: flags.format ?? 'all',
+        prebuiltLinuxDist: asBool(flags['prebuilt-linux-dist']),
         dryRun,
       });
     case 'android':
@@ -226,7 +230,7 @@ async function handleCheck(areaArg, flags) {
         dryRun,
       });
     case 'linux':
-      return checkLinux({ dryRun });
+      return checkLinux({ dryRun, packageArtifacts: !asBool(flags['no-package']) });
     case 'android':
       return checkAndroid({
         runEmulator: asBool(flags.emulator),
@@ -316,6 +320,7 @@ function handleImpact(flags) {
 
   const impact = computeImpact({
     baseRef: typeof flags.base === 'string' ? flags.base : '',
+    compareTrees: asBool(flags['compare-trees']),
     changedFiles: files,
     platformFilter: typeof flags.platform === 'string' ? flags.platform : 'auto',
     labels,
@@ -389,10 +394,11 @@ function handleRelease(positionals, flags) {
   }
   if (sub === 'homebrew') {
     const tag = positionals[1] || flags.tag;
-    if (!tag) throw new Error('Usage: ./build release homebrew <vX.Y.Z-tauri> [--push]');
+    if (!tag) throw new Error('Usage: ./build release homebrew <vX.Y.Z-tauri> [--pr]');
     syncHomebrewCask({
       tag,
-      commitAndPush: asBool(flags.push),
+      // Published tags can still invoke the older workflow with --push.
+      createPullRequest: asBool(flags.pr) || asBool(flags.push),
       dryRun,
     });
     return;
@@ -471,7 +477,7 @@ async function main() {
       break;
     }
     case 'cloud':
-      triggerCloudBuild({
+      await triggerCloudBuild({
         platform: positionals[1] || flags.platform || 'macos',
         ref: typeof flags.ref === 'string' ? flags.ref : '',
         mode: typeof flags.mode === 'string' ? flags.mode : 'fast',
@@ -479,6 +485,7 @@ async function main() {
         macosRunner: typeof flags['macos-runner'] === 'string' ? flags['macos-runner'] : '',
         smoke: asBool(flags.smoke),
         wait: asBool(flags.wait),
+        reuse: asBool(flags.reuse),
         downloadDir: typeof flags.download === 'string' ? flags.download : '',
         dryRun: asBool(flags['dry-run']),
       });
@@ -487,7 +494,6 @@ async function main() {
       await handlePlatformBuild(positionals[1] || detectHostPlatform(), flags);
       break;
     default:
-      // Direct shorthand: `./build macos`, `./build android --abi all`, etc.
       await handlePlatformBuild(command, flags);
       break;
   }

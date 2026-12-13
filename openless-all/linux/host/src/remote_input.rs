@@ -12,11 +12,7 @@ use crate::qa::LinuxBackendSlot;
 
 const PIN_ACCOUNT: &str = "remote_input_pin";
 
-/// Map the process locale to one of the language bundles shipped by the
-/// Remote Input page. Linux commonly reports values such as `en_US.UTF-8` or
-/// `zh_HK`, while the Core contract deliberately accepts only canonical
-/// bundle identifiers. Keeping this conversion in the Host prevents ambient
-/// OS formatting from leaking into Core policy or making backend startup fail.
+/// Maps the process locale to a supported Remote Input bundle identifier.
 pub(crate) fn remote_input_locale(locale: &str) -> &'static str {
     let locale = locale
         .split(['.', '@'])
@@ -33,20 +29,14 @@ pub(crate) fn remote_input_locale(locale: &str) -> &'static str {
     } else if locale.starts_with("ko") {
         "ko"
     } else {
-        // English is the shipped fallback for unsupported or absent locales;
-        // it is preferable to refusing to start the whole Linux backend.
         "en"
     }
 }
 
 pub(crate) struct LinuxRemoteInputRuntime {
-    // See LinuxQaRuntime: the Weak slot avoids Backend -> Service -> Adapter ->
-    // Backend retention while exposing only Core's external-audio use-case.
     backend: LinuxBackendSlot,
     credentials: Arc<dyn CredentialStore>,
     data_dir: PathBuf,
-    // This is transport ownership only. RemoteInputService serializes start,
-    // stop, authentication, connection and stream state before invoking us.
     server: Arc<tokio::sync::Mutex<Option<LinuxRemoteServerHandle>>>,
 }
 
@@ -227,8 +217,6 @@ const AUDIO_IDLE_TIMEOUT_SECS: u64 = 15;
 #[cfg(target_os = "linux")]
 struct LinuxRemoteServerHandle {
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
-    // Accepted WebSocket tasks outlive the accept loop, so they receive a
-    // separate broadcast and release their Core connection/session leases.
     connections_shutdown: tokio::sync::watch::Sender<bool>,
     join: tokio::task::JoinHandle<()>,
     bound_port: u16,
@@ -385,8 +373,6 @@ async fn index(State(state): State<Arc<WebState>>) -> Html<String> {
         .status()
         .map(|status| status.locale)
         .unwrap_or_else(|_| "zh-CN".to_string());
-    // Read the current PC default on each page load. The page retains an explicit
-    // phone choice; only fixed literals may enter its inline script, never raw prefs.
     let default_mode = if state.backend.get_preferences().remote_input_default_mode == "hold" {
         "hold"
     } else {
@@ -403,11 +389,26 @@ async fn index(State(state): State<Arc<WebState>>) -> Html<String> {
 async fn websocket_upgrade(
     State(state): State<Arc<WebState>>,
     axum::Extension(PeerIp(peer)): axum::Extension<PeerIp>,
+    axum::Extension(lease):axum::Extension<Arc<ConnectionLease>>,
     websocket: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    websocket.on_upgrade(move |socket| websocket_session(socket, state, peer))
+    websocket.max_message_size(1024*1024).on_upgrade(move |socket| async move {let _lease=lease;websocket_session(socket,state,peer).await})
 }
 
+#[cfg(target_os = "linux")]
+struct ConnectionLease { _total:tokio::sync::OwnedSemaphorePermit,_peer:tokio::sync::OwnedSemaphorePermit }
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct ConnectionLimits { peers:std::sync::Mutex<std::collections::HashMap<IpAddr,std::sync::Weak<tokio::sync::Semaphore>>> }
+#[cfg(target_os = "linux")]
+impl ConnectionLimits {
+    fn peer(&self,ip:IpAddr)->Arc<tokio::sync::Semaphore>{let mut peers=self.peers.lock().unwrap();peers.retain(|_,peer|peer.strong_count()!=0);if let Some(peer)=peers.get(&ip).and_then(std::sync::Weak::upgrade){return peer;}let peer=Arc::new(tokio::sync::Semaphore::new(4));peers.insert(ip,Arc::downgrade(&peer));peer}
+}
+#[cfg(target_os = "linux")]
+async fn bounded_handshake<T>(work:impl std::future::Future<Output=T>,shutdown:&mut tokio::sync::watch::Receiver<bool>,deadline:Duration)->Option<T>{
+    if *shutdown.borrow(){return None;}
+    tokio::select!{biased;_=shutdown.changed()=>None,result=tokio::time::timeout(deadline,work)=>result.ok()}
+}
 #[cfg(target_os = "linux")]
 async fn start_server(
     port: u16,
@@ -432,29 +433,37 @@ async fn start_server(
     let state = Arc::new(WebState {
         backend,
         cert_der,
-        connections_shutdown: receiver,
+        connections_shutdown: receiver.clone(),
     });
     let app = router(state);
     let (shutdown, mut shutdown_rx) = tokio::sync::oneshot::channel();
     let join = tokio::spawn(async move {
+        let total=Arc::new(tokio::sync::Semaphore::new(64));let limits=ConnectionLimits::default();
+        let mut connections=tokio::task::JoinSet::new();
         loop {
             tokio::select! {
                 _ = &mut shutdown_rx => break,
+                _ = connections.join_next(), if !connections.is_empty() => {},
                 accepted = listener.accept() => {
                     let Ok((tcp, peer)) = accepted else { continue };
-                    let acceptor = acceptor.clone();
-                    let service = app.clone().layer(axum::Extension(PeerIp(peer.ip())));
-                    tokio::spawn(async move {
-                        let Ok(tls) = acceptor.accept(tcp).await else { return };
+                    let Ok(total_permit)=total.clone().try_acquire_owned() else {continue;};
+                    let Ok(peer_permit)=limits.peer(peer.ip()).try_acquire_owned() else {continue;};
+                    let acceptor = acceptor.clone();let mut closing=receiver.clone();
+                    let lease=Arc::new(ConnectionLease{_total:total_permit,_peer:peer_permit});
+                    let service = app.clone().layer(axum::Extension(PeerIp(peer.ip()))).layer(axum::Extension(lease.clone()));
+                    connections.spawn(async move {
+                        let _lease=lease;
+                        let Some(Ok(tls)) = bounded_handshake(acceptor.accept(tcp),&mut closing,Duration::from_secs(5)).await else { return };
                         let io = TokioIo::new(tls);
                         let service = hyper_util::service::TowerToHyperService::new(service);
-                        let _ = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
-                            .serve_connection_with_upgrades(io, service)
-                            .await;
+                        let builder=hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
+                        tokio::select!{biased;_=closing.changed()=>{},_=builder.serve_connection_with_upgrades(io,service)=>{}}
+
                     });
                 }
             }
         }
+        connections.abort_all();while connections.join_next().await.is_some(){}
     });
     Ok(LinuxRemoteServerHandle {
         shutdown: Some(shutdown),
@@ -480,8 +489,9 @@ async fn start_server(
 #[cfg(target_os = "linux")]
 async fn websocket_session(mut socket: WebSocket, state: Arc<WebState>, peer: IpAddr) {
     let connection_id = SessionId::new();
-    let auth = match tokio::time::timeout(Duration::from_secs(15), socket.recv()).await {
-        Ok(Some(Ok(Message::Text(text)))) => {
+    let mut initial_shutdown=state.connections_shutdown.clone();
+    let auth = match bounded_handshake(socket.recv(),&mut initial_shutdown,Duration::from_secs(15)).await {
+        Some(Some(Ok(Message::Text(text)))) => {
             state
                 .backend
                 .services()
@@ -510,8 +520,6 @@ async fn websocket_session(mut socket: WebSocket, state: Arc<WebState>, peer: Ip
 
     let mut events = state.backend.subscribe();
     let mut remote_session = None;
-    // Poll finalization beside socket input. Awaiting it in the receive arm
-    // would prevent the phone from cancelling a slow provider request.
     let mut pending_stop: Option<(SessionId, BoxFuture<'static, Result<(), BackendError>>)> = None;
     let mut shutdown = state.connections_shutdown.clone();
     let mut keepalive = tokio::time::interval(Duration::from_secs(KEEPALIVE_PING_SECS));
@@ -566,8 +574,6 @@ async fn websocket_session(mut socket: WebSocket, state: Arc<WebState>, peer: Ip
                         phase: openless_core::DictationPhase::Cancelled | openless_core::DictationPhase::Failed, ..
                     }));
                 for reply in remote_event(event.kind) {
-                    // Keep the recording already received even if a downstream send fails; the
-                    // outer loop continues transcription and persistence.
                     if socket.send(json_message(reply)).await.is_err() {
                         break 'connection;
                     }
@@ -576,9 +582,6 @@ async fn websocket_session(mut socket: WebSocket, state: Arc<WebState>, peer: Ip
             }
             result = async { pending_stop.as_mut().expect("guarded pending stop").1.as_mut().await }, if pending_stop.is_some() => {
                 let (session_id, _) = pending_stop.take().expect("completed pending stop");
-                // Successful finalization queues done/result events. Keep their
-                // output owner until they are delivered, not merely until the
-                // future returns. Late errors after cancel must stay invisible.
                 if let Err(error) = result {
                     if remote_session == Some(session_id) {
                         remote_session = None;
@@ -687,11 +690,6 @@ async fn apply_control(
         "cancel" => {
             if let Some(session_id) = remote_session.take() {
                 let _ = remote.cancel_stream(connection_id, session_id).await;
-                // Core has now revoked the audio lease. A provider may leave
-                // its in-flight HTTP request pending until timeout; dropping
-                // that abandoned stop future lets the phone start immediately.
-                // If a terminal already cleared the owner, leave pending_stop
-                // alone so its remaining Core cleanup still gets polled.
                 *pending_stop = None;
                 return Some(serde_json::json!({"type":"status", "kind":"done"}));
             }
@@ -778,6 +776,16 @@ fn remote_platform_error(message: String) -> BackendError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preauth_connections_are_bounded_and_handshake_shutdown_is_prompt(){
+        let limits=super::ConnectionLimits::default();let ip="127.0.0.1".parse().unwrap();let peer=limits.peer(ip);
+        let permits:Vec<_>=(0..4).map(|_|peer.clone().try_acquire_owned().unwrap()).collect();assert!(limits.peer(ip).try_acquire_owned().is_err());drop(permits);assert!(peer.try_acquire_owned().is_ok());
+        tokio::runtime::Runtime::new().unwrap().block_on(async{
+            let (send,mut receive)=tokio::sync::watch::channel(false);
+            assert!(super::bounded_handshake(std::future::pending::<()>(),&mut receive,std::time::Duration::from_millis(20)).await.is_none());
+            send.send(true).unwrap();assert!(super::bounded_handshake(std::future::pending::<()>(),&mut receive,std::time::Duration::from_secs(5)).await.is_none());
+        });
+    }
     use super::*;
 
     #[test]
@@ -824,6 +832,7 @@ mod tests {
         let backend = openless_core::OpenLessBackend::new(
             BackendConfig {
                 data_dir: data_dir.clone(),
+                platform_profile: crate::default_linux_platform_profile(),
                 ..Default::default()
             },
             dependencies,
@@ -891,8 +900,6 @@ mod tests {
     #[derive(Default)]
     struct NeverFinishingRuntime(openless_core::testing::RecordingRemoteInputRuntime);
 
-    // Replace only the external provider wait. Authentication, session ownership,
-    // finalization state and cancellation still execute the real Core service.
     #[cfg(target_os = "linux")]
     impl RemoteInputRuntimeAdapter for NeverFinishingRuntime {
         fn load_pairing_pin(
@@ -967,8 +974,6 @@ mod tests {
             &mut pending_stop,
         )
         .await;
-        // Enter the actual Core finishing state and reach the never-ready Host
-        // wait, rather than merely testing a not-yet-polled stop future.
         assert!(futures_util::poll!(pending_stop.as_mut().unwrap().1.as_mut()).is_pending());
         assert_eq!(remote.status().unwrap().active_session_id, Some(first));
         apply_control(

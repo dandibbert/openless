@@ -157,7 +157,7 @@ export const es: typeof zhCN = {
     cancelRequested: 'Cancelación solicitada. Esperando a que termine la tarea.',
     done: 'Configuración de sincronización actualizada.',
     restored: 'Datos restaurados. Revisa los ajustes específicos de este dispositivo.',
-    retryAfter: 'Inténtalo de nuevo en {{seconds}} segundos.',
+    retryAfter: 'Inténtalo de nuevo en {{seconds}} segundos.',
     passwordWarning:
       'Guarda tu contraseña. No se puede recuperar; perderla puede impedir leer los datos de la nube.',
     consentTitle: 'Activar sincronización cifrada de extremo a extremo',
@@ -451,8 +451,8 @@ export const es: typeof zhCN = {
     title: 'Preguntar',
     headerHint: 'Pregunta cuando quieras',
     thinking: 'Pensando…',
-    thoughtLive: 'Pensando ({{seconds}} s)',
-    thoughtDone: 'Pensado durante {{seconds}} s',
+    thoughtLive: 'Pensando ({{seconds}} s)',
+    thoughtDone: 'Pensado durante {{seconds}} s',
     stop: 'Detener',
     error: 'Se ha producido un error. Inténtalo de nuevo.',
     errorRetry: 'Reintentar',
@@ -802,7 +802,7 @@ export const es: typeof zhCN = {
       last7Days: 'Últimos 7 días',
       last30Days: 'Últimos 30 días',
       dailyAverage: '{{value}} / día',
-      minutes: '{{value}} min',
+      minutes: '{{value}} min',
       hoursMinutes: '{{hours}}\u00a0h {{minutes}}\u00a0min',
     },
     metricName: {
@@ -914,9 +914,11 @@ export const es: typeof zhCN = {
       polishFailed: 'Error de procesamiento',
       insertFailed: 'Error de inserción',
     },
-    audioRetranscribeHint: 'Grabación original conservada. Puedes reproducirla o volver a transcribirla.',
+    audioRetranscribeHint:
+      'Grabación original conservada. Puedes reproducirla o volver a transcribirla.',
     audioPlayableHint: 'Grabación original conservada.',
-    audioUnavailableHint: 'No se conservó ninguna grabación utilizable; no se puede volver a transcribir.',
+    audioUnavailableHint:
+      'No se conservó ninguna grabación utilizable; no se puede volver a transcribir.',
     showRaw: 'Mostrar transcripción original',
     hideRaw: 'Ocultar transcripción original',
     rawLabel: 'Original',
@@ -961,7 +963,7 @@ export const es: typeof zhCN = {
       packsLoadFailed: 'No se pudieron cargar los paquetes de estilos: {{err}}',
       failed: 'No se pudo volver a mejorar el texto: {{err}}',
       timeout:
-        'El proveedor LLM actual no respondió en 30 segundos. Prueba un proveedor más rápido o inténtalo más tarde; los modelos gratuitos suelen tener cola de espera.',
+        'El proveedor LLM actual no respondió en 30 segundos. Prueba un proveedor más rápido o inténtalo más tarde; los modelos gratuitos suelen tener cola de espera.',
       resultTitle: 'Resultado de {{name}}',
       retryResultTitle: 'Resultado del nuevo intento',
       empty: '(el modelo devolvió un resultado vacío)',
@@ -1092,13 +1094,15 @@ export const es: typeof zhCN = {
       },
       structured: {
         name: 'Estructurado',
-        desc: 'Organiza conversaciones de programación, diagnósticos y comentarios sobre productos con terminología precisa.',
-        sample: '1. Primer tema\na. Punto\nb. Punto\n2. Segundo tema\na. Punto\nb. Punto',
+        desc: 'Combina estructuración completa con soporte para programación con IA: corrige errores y organiza en títulos y puntos numerados.',
+        sample:
+          '1. Objetivo central y módulos\n   (a) Separar el flujo...\n   (b) Conservar parámetros exactos...',
       },
       formal: {
         name: 'Formal',
-        desc: 'Tono para correos y trabajo: más completo y profesional.',
-        sample: 'Detecta saludos y despedidas en correos y evita las fórmulas de cortesía vacías.',
+        desc: 'Une orden claro con estilo formal cortés, tratamiento respetuoso de usted y tono profesional medido.',
+        sample:
+          'Emplea trato de usted y fórmulas respetuosas para comunicar con claridad y decoro profesional.',
       },
     },
     pack: {
@@ -1117,7 +1121,7 @@ export const es: typeof zhCN = {
       uploadIcon: 'Subir un icono SVG para {{name}}',
       resetIcon: 'Restaurar icono predeterminado',
       iconSaved: 'Icono guardado',
-      iconInvalid: 'Elige un icono SVG válido sin recursos externos (hasta 256 KB).',
+      iconInvalid: 'Elige un icono SVG válido sin recursos externos (hasta 256 KB).',
       iconSaveFailed: 'No se pudo guardar el icono. Inténtalo de nuevo.',
       selectionListTitle: 'Estilos para el texto seleccionado',
       selectionListDesc:
@@ -1497,14 +1501,14 @@ export const es: typeof zhCN = {
         'Solo Windows: cerca del cursor de texto o del campo; si no es posible, abajo a la derecha en la pantalla de entrada original. La posición fija siempre usa el área de trabajo de esa pantalla.',
       observationSeconds: 'Tiempo de observación',
       observationSecondsHint:
-        'Observar el campo actual durante un máximo de 10–60 segundos después del dictado.',
+        'Observar el campo actual durante un máximo de 10–60 segundos después del dictado.',
       suggestionSeconds: 'Duración de las sugerencias',
       suggestionSecondsHint:
-        'Las sugerencias sin confirmar caducan tras 5–60 segundos sin añadirse al diccionario.',
+        'Las sugerencias sin confirmar caducan tras 5–60 segundos sin añadirse al diccionario.',
       maxPhraseChars: 'Longitud máxima',
       maxPhraseCharsHint:
         'Limitar el original y el reemplazo de las sugerencias automáticas a 2–32 caracteres. No afecta a las adiciones manuales.',
-      seconds: '{{count}} s',
+      seconds: '{{count}} s',
       characters: '{{count}} caracteres',
       reset: 'Restablecer parámetros',
       saveError: 'No se pudo guardar. Inténtalo de nuevo.',
@@ -1535,7 +1539,7 @@ export const es: typeof zhCN = {
       cursorProbeLabel: 'Comprobar contexto del cursor',
       cursorProbeDesc:
         'Pulsa y, antes de que termine la cuenta atrás, cambia a la aplicación de destino y selecciona un campo de texto. Se leerá el texto que rodea al cursor para comprobar qué aplicaciones permiten la lectura y cuáles bloquean las protecciones. Una sola lectura, sin enviarla a ningún proveedor.',
-      cursorProbeBtn: 'Comprobar en 5 s',
+      cursorProbeBtn: 'Comprobar en 5 s',
       cursorProbeCountdown: 'Se leerá en {{n}}s…',
     },
     marketplace: {
@@ -1585,9 +1589,6 @@ export const es: typeof zhCN = {
       microphoneDialogTitle: 'Micrófono',
       microphoneDialogDesc: 'Elige un micrófono que pueda captar tu voz.',
       microphoneMonitorError: 'No se pudo supervisar el nivel de entrada: {{message}}',
-      macosVoiceIsolationTitle:
-        'Aislamiento de voz de macOS está activo y puede filtrar la voz; cambia al modo Estándar',
-      macosVoiceIsolationAction: 'Cambiar modo de micrófono',
       capsuleLabel: 'Cápsula de grabación',
       capsuleDesc: 'Muestra una cápsula en la parte inferior de la pantalla mientras grabas.',
       capsuleTranscriptLabel: 'Mostrar transcripción en directo',
@@ -1613,7 +1614,7 @@ export const es: typeof zhCN = {
       lowLatencyDictationLabel: 'Captura de baja latencia',
       linuxEarlyCaptureDesc: 'Abre el micrófono al pulsar el atajo. Hasta que comienza la grabación, el audio se guarda solo en memoria y se descarta si cancelas. El micrófono permanece apagado en reposo.',
       lowLatencyDictationDesc:
-        'Mantén preparado el flujo del micrófono y conserva hasta 500 ms en memoria para reducir la pérdida de voz justo después del atajo. El audio no se guarda ni se sube antes de confirmar la grabación; consume más energía y mantiene activo el indicador del micrófono.',
+        'Mantén preparado el flujo del micrófono y conserva hasta 500 ms en memoria para reducir la pérdida de voz justo después del atajo. El audio no se guarda ni se sube antes de confirmar la grabación; consume más energía y mantiene activo el indicador del micrófono.',
       dsp: {
         aec: 'System echo cancellation',
         systemNoise: 'System noise suppression',
@@ -1623,8 +1624,9 @@ export const es: typeof zhCN = {
           'Usa la cancelación de eco, reducción de ruido y ganancia automática del dispositivo.',
         effectsActive: 'System effects are active for this recording.',
         spectrum: 'Input / processed spectrum',
-        spectrumHint: 'Compara el espectro de la grabación antes y después del procesamiento.',
-        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
+        spectrumHint:
+          'Compara el espectro de la grabación antes y después del procesamiento.',
+        spectrumLegend: 'Gray: input · Color: processed · 20 Hz–24 kHz',
         spectrumWaiting: 'Esperando grabación',
         presets: 'Equalizer presets',
         choosePreset: 'Choose a preset',
@@ -1854,6 +1856,8 @@ export const es: typeof zhCN = {
         'Envía manualmente una solicitud real para comprobar la configuración. Puede consumir saldo del servicio. Guardar los ajustes no ejecuta esta comprobación.',
       validationHintOmni:
         'Envía manualmente una solicitud de conexión solo de texto. Puede consumir saldo del servidor.',
+      validationHintRealtime:
+        'Comprueba la conexión Realtime y la configuración del modelo sin enviar audio, activar el micrófono ni generar una respuesta. Después confirma la calidad del dictado con una grabación breve.',
       autoSaveHint:
         'Los cambios se guardan automáticamente. Después de configurar el servicio, puedes comprobar la conexión.',
       nameHint:
@@ -1910,7 +1914,49 @@ export const es: typeof zhCN = {
       asrProviderDesc: 'Al cambiar de proveedor, se cargan automáticamente sus credenciales.',
       asrTitle: 'ASR (transcripción)',
       asrDesc: 'Convierte las grabaciones de voz en texto.',
+      realtimeOptions: {
+        bearer: 'Bearer (clave principal)',
+        apiKey: 'API-Key (clave principal)',
+        headers: 'Solo Headers adicionales',
+        minimal: 'minimal (mínimo documentado)',
+        low: 'low',
+        medium: 'medium',
+        high: 'high',
+        xhigh: 'xhigh',
+        authLabel: 'Autenticación Realtime',
+        bearerHint:
+          'La clave principal se envía como Authorization: Bearer. Los Headers adicionales no sustituyen la autenticación.',
+        apiKeyHint:
+          'La clave principal se envía en api-key. Los Headers adicionales no sustituyen la autenticación.',
+        headersHint:
+          'Solo se envían los Headers que indiques. La clave principal puede quedar vacía; añade abajo la autenticación que requiere tu servicio.',
+        effortLabel: 'Nivel de razonamiento',
+        effortHint:
+          'Auto sigue las capacidades del modelo; omit usa el valor predeterminado del servicio. none es experimental y no figura en el enumerado público. Razonamiento bajo no significa desactivado.',
+        auto: 'Auto (según capacidades, predeterminado)',
+        omit: 'omit (valor del servicio)',
+        none: 'none (experimental)',
+        fallbackLabel: 'Cambiar una vez a low si none no es compatible',
+        fallbackHint:
+          'Solo ante un rechazo explícito de none por el protocolo o los parámetros. Los tiempos de espera, la cuota y otros errores no cambian el nivel.',
+        configError:
+          'No se pudieron leer o guardar las opciones Realtime. Recarga o restablece las de este proveedor.',
+        retry: 'Recargar',
+        reset: 'Restablecer opciones',
+        optionalKey: 'Clave API principal (opcional en modo solo Headers)',
+        modelCandidates: 'Cargar modelos candidatos',
+        modelCandidatesHint:
+          'Los candidatos pueden proceder de un catálogo integrado o del servicio. No son todos los modelos disponibles en tu cuenta. Valida la configuración elegida.',
+        openaiNotice:
+          'Protocolo compatible con OpenAI GA Realtime y salida de texto. El audio de 16 kHz se convierte continuamente a 24 kHz. Raíz API predeterminada: https://api.openai.com/v1. El destino debe implementar el mismo protocolo; no sirve cualquier WebSocket.',
+        dashscopeNotice:
+          'Composición de texto Qwen 3.5 / 3.8 Realtime, PCM de 16 kHz. Destino público predeterminado: wss://dashscope.aliyuncs.com/api-ws/v1/realtime. Qwen 3.8 requiere el dominio de tu espacio de trabajo. Solo procesa audio; las tareas de texto usan el modelo de texto configurado por separado.',
+        legacyNotice:
+          'Composición de texto Qwen3 Realtime anterior, PCM de 16 kHz. Destino: wss://dashscope.aliyuncs.com/api-ws/v1/realtime. Protocolo separado, sin parámetros de razonamiento OpenAI. Las tareas auxiliares de texto usan el modelo configurado por separado.',
+      },
       omniTitle: 'Modelo multimodal',
+      openaiRealtimeOmniNotice:
+        'Protocolo compatible con OpenAI GA Realtime y salida de texto. El audio de 16 kHz se convierte continuamente a 24 kHz. Raíz API predeterminada: https://api.openai.com/v1. El destino debe implementar el mismo protocolo; no sirve cualquier WebSocket.',
       omniDesc:
         'Un modelo convierte directamente el audio y las instrucciones en el texto final (flujo experimental).',
       pipelineModeLabel: 'Modo de procesamiento',
@@ -1979,6 +2025,9 @@ export const es: typeof zhCN = {
         asrLocalQwen3C: 'Qwen3-ASR local (C / CPU)',
         asrAppleSpeech: 'Apple Speech (macOS)',
         omniOpenai: 'OpenAI (con audio)',
+        omniOpenaiRealtime: 'Realtime compatible con OpenAI GA',
+        omniDashscopeRealtime: 'DashScope Realtime (Qwen 3.5 / 3.8)',
+        omniDashscopeRealtimeLegacy: 'DashScope Realtime (Qwen3 anterior)',
         omniGemini: 'Google Gemini',
         omniDashscope: 'Alibaba DashScope Omni',
       },
@@ -2003,6 +2052,12 @@ export const es: typeof zhCN = {
       asrAdvancedEnableItnLabel: 'Normalización numérica (enable_itn)',
       asrAdvancedEnableItnHint:
         'Convierte números y unidades hablados en cifras (p. ej., «dos mil veintiséis» → «2026»). Desactívalo para conservar el texto original.',
+      asrAdvancedEnableDdcLabel: 'Eliminación de muletillas (enable_ddc)',
+      asrAdvancedEnableDdcHint:
+        'Filtra muletillas, dudas y tartamudeos durante el reconocimiento ASR de Volcengine.',
+      asrAdvancedEnableNonstreamLabel: 'Reconocimiento en dos pasadas (enable_nonstream)',
+      asrAdvancedEnableNonstreamHint:
+        'Ejecuta una segunda pasada no continua en las pausas para mayor precisión, con un ligero retraso al final del enunciado.',
       volcengineAppKeyLabel: 'APP ID',
       volcengineAccessKeyLabel: 'Access Token',
       volcengineApiKeyLabel: 'Clave API',
@@ -2024,12 +2079,12 @@ export const es: typeof zhCN = {
       xfyunAppIdLabel: 'AppID',
       xfyunApiKeyLabel: 'Clave API',
       xfyunNote:
-        'Obtén AppID y API Key en la página del servicio de ASR en tiempo real de iFlytek Open Platform. El audio es PCM mono de 16 kHz / 16 bits. La API estándar no admite parámetros de palabras clave; configúralas en la consola de iFlytek. El idioma predeterminado es chino mandarín.',
+        'Obtén AppID y API Key en la página del servicio de ASR en tiempo real de iFlytek Open Platform. El audio es PCM mono de 16 kHz / 16 bits. La API estándar no admite parámetros de palabras clave; configúralas en la consola de iFlytek. El idioma predeterminado es chino mandarín.',
       tencentCloudAppIdLabel: 'AppID de Tencent Cloud',
       tencentCloudSecretIdLabel: 'SecretID',
       tencentCloudSecretKeyLabel: 'SecretKey',
       tencentCloudNote:
-        'Usa las credenciales del servicio de reconocimiento de voz de Tencent Cloud. El modelo predeterminado Hy-ASR-3.0-preview admite chino, inglés y 20 dialectos; Preview solo acepta PCM mono de 16 kHz de hasta 60 segundos y aún no admite contexto ni refuerzo de palabras clave.',
+        'Usa las credenciales del servicio de reconocimiento de voz de Tencent Cloud. El modelo predeterminado Hy-ASR-3.0-preview admite chino, inglés y 20 dialectos; Preview solo acepta PCM mono de 16 kHz de hasta 60 segundos y aún no admite contexto ni refuerzo de palabras clave.',
       tencentTokenHubNote:
         'Solo se muestran los modelos de lenguaje disponibles en línea. Algunos modelos usan siempre razonamiento; desactivarlo mantiene el comportamiento fijo de ese modelo.',
       localAsrActiveNotice:
@@ -2073,6 +2128,9 @@ export const es: typeof zhCN = {
       serviceTierLabel: 'Inferencia de baja latencia de Ark (fast)',
       serviceTierHint:
         'Solo los modelos Ark compatibles pueden usar esta opción; otros pueden devolver 400.',
+      openaiServiceTierLabel: 'Modo Fast de OpenAI',
+      openaiServiceTierHint:
+        'El modo Fast cuesta más. Consulta https://developers.openai.com/api/docs/pricing. Los modelos o regiones no compatibles devuelven un error.',
       responsesThinkingHint:
         'Algunos modelos solo permiten reducir el razonamiento, no desactivarlo. Las solicitudes de razonamiento omiten la temperatura.',
       messagesThinkingHint:
@@ -2111,7 +2169,7 @@ export const es: typeof zhCN = {
       },
       bailianModelRealtimeHint: 'Modelo en tiempo real: transcribe mientras hablas.',
       bailianModelSyncFileHint:
-        'Modelo síncrono de grabación: transcribe al terminar (máx. 5 min por grabación).',
+        'Modelo síncrono de grabación: transcribe al terminar (máx. 5 min por grabación).',
       bailianModelAsyncFileHint:
         'Modelo asíncrono de archivos: sube la grabación y espera a que termine la tarea de transcripción.',
       appIdLabel: 'App ID',
@@ -2141,6 +2199,8 @@ export const es: typeof zhCN = {
       validateSuccess: 'Conexión comprobada correctamente.',
       validateSuccessOmni:
         'Conectividad de texto correcta. Esto no significa que el dictado de audio funcione: confirma con una grabación corta.',
+      validateSuccessRealtime:
+        'Conexión de la sesión Realtime y configuración del modelo correctas. Confirma la calidad del dictado con una grabación breve.',
       validateFailed: 'La comprobación de conexión falló.',
       providerHttpStatus:
         'El proveedor devolvió HTTP {{status}}. Comprueba los permisos de la clave API o la dirección.',
@@ -2880,7 +2940,7 @@ export const es: typeof zhCN = {
     foundryPrepareModelSkipped: 'El modelo ya está descargado; se omite la descarga',
     foundryPrepareDone: 'Hecho',
     foundryPrepareWaiting: 'En espera',
-    foundryApproxSizeMb: 'unos {{mb}} MB',
+    foundryApproxSizeMb: 'unos {{mb}} MB',
     foundryLanguageLabel: 'Idioma de reconocimiento',
     foundryLanguageAuto: 'Automático',
     foundryLanguageZh: 'Chino zh',

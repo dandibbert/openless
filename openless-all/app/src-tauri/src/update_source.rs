@@ -116,8 +116,6 @@ mod tests {
     }
 }
 
-/// Prefer a nearby mirror when latency and throughput are comparable.
-/// Version precedence is resolved before measuring transport performance.
 #[cfg(not(mobile))]
 pub(crate) fn mirror_is_faster(mirror: (f64, f64), github: (f64, f64)) -> bool {
     mirror.0 <= github.0 * 1.2 && mirror.1 >= github.1 * 0.8
@@ -130,10 +128,7 @@ pub(crate) enum ReleaseSource {
     Github,
 }
 
-/// The newer semver wins. Equal releases use estimated finish time
-/// (first-byte latency plus a shared byte budget divided by throughput).
-/// A source that could not be timed loses to one that could. If neither
-/// sample is usable, GitHub is the tie.
+/// Selects the newer release, breaking version ties by estimated download finish time.
 #[cfg(not(mobile))]
 pub(crate) fn choose_release(
     mirror_version: &str,
@@ -218,7 +213,6 @@ pub(crate) fn prefer_mirror(mirror: Option<(f64, f64)>, github: Option<(f64, f64
     }
 }
 
-/// GitHub's release assets remain independent of the rolling CDN manifest.
 #[cfg(not(mobile))]
 pub(crate) async fn github_manifest(channel: UpdateChannel) -> Result<serde_json::Value, String> {
     match github_api_manifest(channel).await {
@@ -434,8 +428,6 @@ mod release_freshness_tests {
     }
 }
 
-/// Public release pages remain usable when an anonymous API quota is exhausted.
-/// Only this repository's canonical tags and signed updater assets are accepted.
 #[cfg(not(mobile))]
 async fn github_web_manifest(channel: UpdateChannel) -> Result<serde_json::Value, String> {
     async fn text(url: &str) -> Result<String, String> {
@@ -473,7 +465,6 @@ async fn github_web_manifest(channel: UpdateChannel) -> Result<serde_json::Value
         .rsplit('/')
         .next()
         .ok_or("missing artifact filename")?;
-    // GitHub HTML encodes '+' in names; decode before looking up the exact index key.
     let name = android::decode_asset_name(name).ok_or("invalid artifact filename")?;
     let signature = signature_index::extract(&body, tag, &name, indexed)?;
     let version = github_signed_version(signature.trim(), version)?;

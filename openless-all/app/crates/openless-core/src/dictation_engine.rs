@@ -1728,7 +1728,7 @@ impl PipelineDictationEngine {
                 );
                 if !materials.is_empty() {
                     let mut updated = (*polish_context).clone();
-                    updated.polish.style_system_prompt.push_str(crate::dictation_references::MATERIAL_POLISH_INSTRUCTIONS);
+                    updated.polish.has_materials = true;
                     polish_context = Arc::new(updated);
                 }
                 let mut output = if let Some(error) = context.deferred_llm_error.clone() {
@@ -4561,7 +4561,8 @@ mod tests {
         impl TextPolisher for MaterialPolisher {
             fn polish(&self, _: SessionId, context: Arc<DictationContext>, raw: String, partials: Arc<dyn TextStreamSink>) -> BoxFuture<'static, Result<crate::ports::PolishOutput, BackendError>> {
                 self.calls.fetch_add(1, Ordering::SeqCst);
-                assert!(context.polish.style_system_prompt.ends_with(MATERIAL_POLISH_INSTRUCTIONS));
+                assert!(context.polish.has_materials);
+                assert!(context.effective_polish_prompts(&raw).0.contains(MATERIAL_POLISH_INSTRUCTIONS.trim()));
                 assert!(raw.contains("error E0425\\r\\n  main.rs:9"));
                 let outcome = self.outcome;
                 Box::pin(async move {

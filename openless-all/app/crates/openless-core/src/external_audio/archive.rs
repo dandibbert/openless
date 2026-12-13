@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +10,7 @@ use crate::{BackendError, BackendErrorCode, RecordingArchive, RecordingPlan, Ses
 
 pub(super) struct ExternalRecordingArchive {
     path: PathBuf,
-    writer: Mutex<(Option<std::fs::File>, u32)>,
+    writer: Mutex<(Option<crate::fs_ops::File>, u32)>,
     cleanup_paths: Mutex<Vec<PathBuf>>,
     available: AtomicBool,
 }
@@ -21,87 +20,61 @@ impl ExternalRecordingArchive {
         directory: &Path,
         session_id: SessionId,
         plan: &RecordingPlan,
+        reserved_sessions: usize,
     ) -> std::io::Result<Self> {
-        Self::create_named(directory, format!("{session_id}.wav"), plan)
+        Self::create_named(
+            directory,
+            format!("{session_id}.wav"),
+            plan,
+            reserved_sessions,
+        )
     }
 
     pub(super) fn create_raw(
         directory: &Path,
         session_id: SessionId,
         plan: &RecordingPlan,
+        reserved_sessions: usize,
     ) -> std::io::Result<Self> {
-        Self::create_named(directory, format!("{session_id}.raw.wav"), plan)
+        Self::create_named(
+            directory,
+            format!("{session_id}.raw.wav"),
+            plan,
+            reserved_sessions,
+        )
     }
 
     fn create_named(
         directory: &Path,
         file_name: String,
         plan: &RecordingPlan,
+        reserved_sessions: usize,
     ) -> std::io::Result<Self> {
-        std::fs::create_dir_all(directory)?;
-        let mut groups: HashMap<uuid::Uuid, (SystemTime, Vec<PathBuf>)> = HashMap::new();
-        for entry in std::fs::read_dir(directory)?.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("wav") {
-                continue;
-            }
-            let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
-                continue;
-            };
-            let session_stem = stem.strip_suffix(".raw").unwrap_or(stem);
-            let Ok(session_id) = uuid::Uuid::parse_str(session_stem) else {
-                continue;
-            };
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
-            if !metadata.is_file() {
-                continue;
-            }
-            let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            groups
-                .entry(session_id)
-                .and_modify(|group| {
-                    group.0 = group.0.max(modified);
-                    group.1.push(path.clone());
-                })
-                .or_insert_with(|| (modified, vec![path]));
-        }
-        let now = SystemTime::now();
-        let retention = plan.retention_days;
-        groups.retain(|_, (modified, paths)| {
-            let expired = retention > 0
-                && now
-                    .duration_since(*modified)
-                    .is_ok_and(|age| age.as_secs() > u64::from(retention) * 86_400);
-            if expired {
-                for path in paths {
-                    let _ = std::fs::remove_file(path);
+        crate::fs_ops::create_dir_all(directory)?;
+        let entries = crate::fs_ops::read_dir(directory)?
+            .flatten()
+            .filter_map(|entry| {
+                let metadata = entry.metadata().ok()?;
+                if !metadata.is_file() {
+                    return None;
                 }
-            }
-            !expired
-        });
-        let cap = plan
-            .max_entries
-            .map(|count| (count as usize).clamp(1, crate::history::HISTORY_CAP))
-            .unwrap_or(crate::history::HISTORY_CAP);
-        let mut ordered: Vec<_> = groups.into_iter().collect();
-        ordered.sort_by_key(|(_, (modified, _))| std::cmp::Reverse(*modified));
-        for (_, (_, paths)) in ordered.into_iter().skip(cap.saturating_sub(1)) {
-            for path in paths {
-                let _ = std::fs::remove_file(path);
-            }
+                let modified = metadata.modified().ok()?;
+                Some((entry.path(), modified))
+            })
+            .collect::<Vec<_>>();
+        let keep = crate::recording_retention::session_cap(plan.max_entries)
+            .saturating_sub(reserved_sessions);
+        for path in crate::recording_retention::expired_recordings(
+            entries,
+            plan.retention_days,
+            keep,
+            SystemTime::now(),
+        ) {
+            let _ = crate::fs_ops::remove_file(path);
         }
 
         let path = directory.join(file_name);
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&path)?;
+        let mut file = crate::fs_ops::create_private_file(&path)?;
         file.write_all(&crate::audio::encode_dictation_wav(&[]).expect("empty PCM is valid"))?;
         Ok(Self {
             path,
@@ -161,7 +134,7 @@ impl ExternalRecordingArchive {
             }
         }
         if writer.1 == 0 {
-            let _ = std::fs::remove_file(&self.path);
+            let _ = crate::fs_ops::remove_file(&self.path);
         }
     }
 }
@@ -174,7 +147,7 @@ impl RecordingArchive for ExternalRecordingArchive {
     fn pcm_byte_len(&self) -> BoxFuture<'static, Result<u64, BackendError>> {
         let path = self.path.clone();
         Box::pin(async move {
-            let mut file = std::fs::File::open(path).map_err(|error| {
+            let mut file = crate::fs_ops::open_file(path).map_err(|error| {
                 BackendError::new(BackendErrorCode::Persistence, error.to_string())
             })?;
             crate::audio::canonical_archive_pcm_len(&mut file)
@@ -188,7 +161,7 @@ impl RecordingArchive for ExternalRecordingArchive {
     ) -> BoxFuture<'static, Result<Vec<u8>, BackendError>> {
         let path = self.path.clone();
         Box::pin(async move {
-            let mut file = std::fs::File::open(path).map_err(|error| {
+            let mut file = crate::fs_ops::open_file(path).map_err(|error| {
                 BackendError::new(BackendErrorCode::Persistence, error.to_string())
             })?;
             crate::audio::read_canonical_archive_pcm_range(&mut file, offset, len)
@@ -198,7 +171,7 @@ impl RecordingArchive for ExternalRecordingArchive {
     fn read_pcm(&self) -> BoxFuture<'static, Result<Vec<u8>, BackendError>> {
         let path = self.path.clone();
         Box::pin(async move {
-            let wav = std::fs::read(path).map_err(|error| {
+            let wav = crate::fs_ops::read(path).map_err(|error| {
                 BackendError::new(BackendErrorCode::Persistence, error.to_string())
             })?;
             if wav.len() <= 44
@@ -220,7 +193,7 @@ impl RecordingArchive for ExternalRecordingArchive {
             .lock()
             .expect("external archive lock poisoned")
             .0 = None;
-        let result = match std::fs::remove_file(&self.path) {
+        let result = match crate::fs_ops::remove_file(&self.path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(BackendError::new(
@@ -236,7 +209,7 @@ impl RecordingArchive for ExternalRecordingArchive {
                 .expect("external archive cleanup lock poisoned")
                 .drain(..)
             {
-                let _ = std::fs::remove_file(path);
+                let _ = crate::fs_ops::remove_file(path);
             }
         }
         Box::pin(async move { result })
@@ -254,6 +227,7 @@ mod range_tests {
             &directory,
             SessionId::new(),
             &crate::DictationContext::default().recording,
+            1,
         )
         .unwrap();
         archive.append(&[1, 2, 3, 4, 5, 6]);
@@ -261,7 +235,7 @@ mod range_tests {
         assert_eq!(archive.pcm_byte_len().await.unwrap(), 6);
         assert_eq!(archive.read_pcm_range(2, 4).await.unwrap(), [3, 4, 5, 6]);
         assert!(archive.read_pcm_range(4, 4).await.is_err());
-        std::fs::OpenOptions::new()
+        crate::fs_ops::OpenOptions::new()
             .write(true)
             .open(&archive.path)
             .unwrap()
@@ -269,6 +243,6 @@ mod range_tests {
             .unwrap();
         assert!(archive.pcm_byte_len().await.is_err());
         archive.discard().await.unwrap();
-        std::fs::remove_dir_all(directory).unwrap();
+        crate::fs_ops::remove_dir_all(directory).unwrap();
     }
 }

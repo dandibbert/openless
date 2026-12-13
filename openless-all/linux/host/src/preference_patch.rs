@@ -1,24 +1,35 @@
 //! Apply field edits through the shared Core patch implementation.
-pub use openless_core::preference_patch::patch_preferences;
-use openless_core::preference_patch::update_fields;
-use openless_core::{BackendError, SettingsUpdateOutcome};
+use openless_core::preference_patch::update_fields_with_profile;
+use openless_core::{BackendError, SettingsUpdateOutcome, UserPreferences};
 use serde_json::Value;
 use std::collections::BTreeMap;
+
+/// Stateless Linux edits use the same rules as the host without probing the
+/// desktop. Host transactions below retain the backend's exact live profile.
+pub fn patch_preferences(
+    current: &UserPreferences,
+    edits: &BTreeMap<String, Value>,
+) -> Result<UserPreferences, BackendError> {
+    openless_core::preference_patch::patch_preferences_with_profile(
+        current,
+        edits,
+        &crate::default_linux_platform_profile(),
+    )
+}
 
 impl crate::LinuxHost {
     pub fn update_preference_fields(
         &self,
         edits: &BTreeMap<String, Value>,
     ) -> Result<SettingsUpdateOutcome, BackendError> {
-        update_fields(
+        update_fields_with_profile(
             edits,
             || {
-                (
-                    self.snapshot().preferences_revision,
-                    self.backend().get_preferences(),
-                )
+                let (preferences,revision)=self.backend().settings_snapshot();
+                (revision,preferences)
             },
             |draft, revision| self.update_settings_strict(draft, revision),
+            self.backend().platform_profile(),
         )
     }
 }
@@ -26,14 +37,15 @@ impl crate::LinuxHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
     use openless_core::preference_patch::revision_conflict;
-    use openless_core::{BackendErrorCode, UserPreferences};
+    use openless_core::BackendErrorCode;
 
     #[test]
     fn patches_preserve_other_fields_and_reject_unknown_or_invalid_values() {
         let current = UserPreferences {
             active_style_pack_id: "external-style".into(),
-            ..Default::default()
+            ..UserPreferences::default_for_profile(&crate::default_linux_platform_profile())
         };
         let next = patch_preferences(
             &current,
@@ -54,6 +66,19 @@ mod tests {
     }
 
     #[test]
+    fn consistent_settings_snapshot_blocks_old_draft_from_overwriting_concurrent_fields(){
+        let directory=tempfile::tempdir().unwrap();
+        let backend=Arc::new(openless_core::OpenLessBackend::new(openless_core::BackendConfig{data_dir:directory.path().to_owned(),..Default::default()},openless_core::BackendDependencies::unsupported()).unwrap());
+        let (mut stale,revision)=backend.settings_snapshot();
+        let worker=backend.clone();std::thread::spawn(move||{
+            let (mut draft,revision)=worker.settings_snapshot();draft.show_capsule = !draft.show_capsule;
+            worker.update_settings(draft,openless_core::SettingsUpdateOptions{expected_preferences_revision:Some(revision),..openless_core::SettingsUpdateOptions::STRICT},&crate::LinuxSettingsRuntime::hotkeys_only()).unwrap();
+        }).join().unwrap();
+        stale.launch_at_login = !stale.launch_at_login;
+        let result=backend.update_settings(stale,openless_core::SettingsUpdateOptions{expected_preferences_revision:Some(revision),..openless_core::SettingsUpdateOptions::STRICT},&crate::LinuxSettingsRuntime::hotkeys_only());
+        assert!(result.is_err());let (_,next)=backend.settings_snapshot();assert!(next>revision);
+    }
+    #[test]
     fn only_revision_conflicts_are_retried() {
         let mut error = BackendError::new(BackendErrorCode::Busy, "native resource busy");
         assert!(!revision_conflict(&error));
@@ -73,6 +98,7 @@ mod tests {
             openless_core::OpenLessBackend::new(
                 openless_core::BackendConfig {
                     data_dir: dir.clone(),
+                    platform_profile: crate::default_linux_platform_profile(),
                     ..Default::default()
                 },
                 openless_core::BackendDependencies::unsupported(),
@@ -118,8 +144,6 @@ mod tests {
         }];
         let initial = serde_json::to_value(initial).unwrap();
         let changed = serde_json::to_value(changed).unwrap();
-        // PreviewConfirm is a readable legacy value, but current desktop
-        // settings normalize it to the user's direct-replacement policy.
         let expected = |key: &str, value: &Value| if key == "selectionPolishOutputMode" { Value::String("directReplace".into()) } else { value.clone() };
         for (key, value) in changed.as_object().unwrap() {
             if initial[key] == *value {
@@ -127,13 +151,11 @@ mod tests {
             }
             let patch = BTreeMap::from([(format!("/{key}"), value.clone())]);
             let mut attempts = 0;
-            update_fields(
+            update_fields_with_profile(
                 &patch,
                 || {
-                    (
-                        host.snapshot().preferences_revision,
-                        backend.get_preferences(),
-                    )
+                    let (preferences,revision)=backend.settings_snapshot();
+                    (revision,preferences)
                 },
                 |draft, revision| {
                     attempts += 1;
@@ -145,6 +167,7 @@ mod tests {
                     }
                     host.update_settings_strict(draft, revision)
                 },
+                backend.platform_profile(),
             )
             .unwrap();
             assert_eq!(
@@ -160,6 +183,7 @@ mod tests {
         let reopened = openless_core::OpenLessBackend::new(
             openless_core::BackendConfig {
                 data_dir: dir.clone(),
+                platform_profile: crate::default_linux_platform_profile(),
                 ..Default::default()
             },
             openless_core::BackendDependencies::unsupported(),

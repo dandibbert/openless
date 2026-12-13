@@ -1,7 +1,5 @@
 import { desktopGuideZhCN as desktopGuide } from './desktopGuide';
 import { siwcZhCN as siwc } from './siwc';
-// Simplified Chinese resources — kept in sync with the product's current copy.
-// The eight locale files share one structure; add/remove keys in all of them together.
 
 import { uiRefinementZhCN as uiRefinement } from './uiRefinement';
 import { experimentalAsrZhCN as experimentalAsr } from './experimentalAsr';
@@ -1027,13 +1025,13 @@ export const zhCN = {
       },
       structured: {
         name: '清晰结构',
-        desc: '面向编程协作、技术排障和产品反馈，准确保留术语并梳理结构。',
-        sample: '1. 主题一\na. 要点\nb. 要点\n2. 主题二\na. 要点\nb. 要点',
+        desc: '融合「语修」完全结构化整理与 AI 编程辅助，精准纠错并按标题与编号分层输出。',
+        sample: '1. 核心目标与模块调整\n   (a) 拆分执行逻辑...\n   (b) 保留完整参数...',
       },
       formal: {
         name: '正式表达',
-        desc: '工作沟通和邮件场景，更专业更完整。',
-        sample: '邮件场景自动识别问候 / 落款；不引入空泛客套。',
+        desc: '融汇「语修」整理能力与正式书面风范，运用「您」「贵方」等敬语得体表达。',
+        sample: '运用「您」「贵方」「烦请」「敬请」等敬语规范表达，清晰汇报、礼貌得体。',
       },
     },
     pack: {
@@ -1052,7 +1050,7 @@ export const zhCN = {
       uploadIcon: '为「{{name}}」上传 SVG 图标',
       resetIcon: '恢复默认图标',
       iconSaved: '图标已保存',
-      iconInvalid: '请选择不含外部资源的有效 SVG 图标（最大 256 KB）。',
+      iconInvalid: '请选择不含外部资源的有效 SVG 图标（最大 256 KB）。',
       iconSaveFailed: '图标保存失败，请重试。',
 
       selectionListTitle: '选区书面润色风格',
@@ -1494,8 +1492,6 @@ export const zhCN = {
       microphoneDialogTitle: '麦克风',
       microphoneDialogDesc: '选择能捕捉到您声音的麦克风。',
       microphoneMonitorError: '输入电平监听失败：{{message}}',
-      macosVoiceIsolationTitle: '系统「语音隔离」已开启，可能过滤人声导致无声；建议切为标准模式',
-      macosVoiceIsolationAction: '更改麦克风模式',
       capsuleLabel: '录音胶囊',
       capsuleDesc: '录音 / 转写时显示屏幕底部胶囊。',
       capsuleTranscriptLabel: '显示流式原文',
@@ -1529,8 +1525,9 @@ export const zhCN = {
         androidEffectsHint: '使用设备提供的回声消除、降噪和自动增益。',
         effectsActive: '本次录音已启用系统音效。',
         spectrum: '输入／处理后频谱',
-        spectrumHint: '对比录音处理前后的频谱。',
-        spectrumLegend: '灰色：输入 · 彩色：处理后 · 20 Hz–24 kHz',
+        spectrumHint:
+          '对比录音处理前后的频谱。',
+        spectrumLegend: '灰色：输入 · 彩色：处理后 · 20 Hz–24 kHz',
         spectrumWaiting: '等待录音',
         presets: '均衡器预设',
         choosePreset: '选择预设',
@@ -1737,6 +1734,8 @@ export const zhCN = {
       validationHint:
         '手动发起一次真实请求，检查当前配置；可能消耗服务额度。保存设置不会自动验证。',
       validationHintOmni: '手动发起文本连接请求，可能消耗服务器额度',
+      validationHintRealtime:
+        '检查 Realtime 连接和当前模型配置，不发送音频、不启动麦克风，也不生成回复。通过后请再用短录音确认实际听写效果。',
       autoSaveHint: '字段修改后自动保存；完成配置后，可手动验证连接。',
       nameHint: '名称仅用于区分同一供应商的多个渠道，不影响模型或连接。',
       errModel: '模型',
@@ -1789,7 +1788,46 @@ export const zhCN = {
       asrProviderDesc: '切换后将自动选用对应凭据。',
       asrTitle: 'ASR 语音（转写）',
       asrDesc: '用于将录制的语音转写为文本。',
+      realtimeOptions: {
+        bearer: 'Bearer（主 Key）',
+        apiKey: 'API-Key（主 Key）',
+        headers: '仅使用额外 Headers',
+        minimal: 'minimal（最低公开等级）',
+        low: 'low（低）',
+        medium: 'medium（中）',
+        high: 'high（高）',
+        xhigh: 'xhigh（最高）',
+        authLabel: 'Realtime 鉴权方式',
+        bearerHint: '主 Key 写入 Authorization: Bearer；额外 Headers 不覆盖鉴权。',
+        apiKeyHint: '主 Key 写入 api-key Header；额外 Headers 不覆盖鉴权。',
+        headersHint:
+          '仅发送你明确填写的额外 Headers；主 Key 可留空。请在下方填写服务要求的鉴权 Header。',
+        effortLabel: '推理等级',
+        effortHint:
+          'Auto 按模型能力选择；omit 不发送等级，使用服务默认。none 为实验选项，尚未列入公开接口枚举；低推理不等于关闭思考。',
+        auto: 'Auto（按能力，默认）',
+        omit: 'omit（使用服务默认）',
+        none: 'none（实验）',
+        fallbackLabel: 'none 不支持时回退 low 一次',
+        fallbackHint:
+          '仅对明确拒绝 none 的协议或参数错误回退；网络超时、额度等其他错误不会自动换档。',
+        configError: '无法读取或保存 Realtime 配置。可以重新读取，或重置该提供商的选项。',
+        retry: '重新读取',
+        reset: '重置选项',
+        optionalKey: '主 API Key（仅 Headers 模式可空）',
+        modelCandidates: '加载模型候选',
+        modelCandidatesHint:
+          '候选可能来自内置目录或服务返回，不代表该账号的全部可用模型。请验证所选配置。',
+        openaiNotice:
+          'OpenAI GA Realtime 兼容协议，输出文字。16 kHz 录音持续转换为 24 kHz 上传；默认 API 根地址 https://api.openai.com/v1。自定义地址必须兼容同一协议，不能把任意 WebSocket 服务直接接入。',
+        dashscopeNotice:
+          '百炼 Qwen 3.5 / 3.8 Realtime 文字整理协议，上传 16 kHz PCM。默认公共入口 wss://dashscope.aliyuncs.com/api-ws/v1/realtime；Qwen 3.8 必须填写业务空间专域。本通道只做音频整理；选区问答等纯文字任务仍使用另行配置的文字模型。',
+        legacyNotice:
+          '旧 Qwen3 Realtime 文字整理协议，上传 16 kHz PCM，默认公共入口 wss://dashscope.aliyuncs.com/api-ws/v1/realtime。与新版协议分开；不发送 OpenAI 推理参数。纯文字辅助任务使用另行配置的文字模型。',
+      },
       omniTitle: '多模态模型',
+      openaiRealtimeOmniNotice:
+        'OpenAI GA Realtime 兼容协议，输出文字。16 kHz 录音持续转换为 24 kHz 上传；默认 API 根地址 https://api.openai.com/v1。自定义地址必须兼容同一协议，不能把任意 WebSocket 服务直接接入。',
       omniDesc: '一个模型直接接收「提示词 + 音频」一步输出最终文本（实验性管线）。',
       pipelineModeLabel: '识别管线',
       pipelineModeHint:
@@ -1857,6 +1895,9 @@ export const zhCN = {
         asrLocalQwen3C: '本地 Qwen3-ASR（C / CPU）',
         asrAppleSpeech: '苹果识别（macOS）',
         omniOpenai: 'OpenAI（支持音频）',
+        omniOpenaiRealtime: 'OpenAI GA 兼容 Realtime',
+        omniDashscopeRealtime: '百炼 Realtime（Qwen 3.5 / 3.8）',
+        omniDashscopeRealtimeLegacy: '百炼 Realtime（旧 Qwen3）',
         omniGemini: 'Google Gemini',
         omniDashscope: '阿里云百炼 Omni',
       },
@@ -1879,6 +1920,12 @@ export const zhCN = {
       asrAdvancedEnableItnLabel: '数字归一化 (enable_itn)',
       asrAdvancedEnableItnHint:
         '把口语数字/单位归一化为阿拉伯数字（如“二零二六年”→“2026年”）。关闭后保留原始文字。',
+      asrAdvancedEnableDdcLabel: '语义顺滑 (enable_ddc)',
+      asrAdvancedEnableDdcHint:
+        '在火山引擎 ASR 阶段自动过滤语气词、口吃与无意义重复。',
+      asrAdvancedEnableNonstreamLabel: '二遍识别 (enable_nonstream)',
+      asrAdvancedEnableNonstreamHint:
+        '在停顿/句末触发非流式高精度重识别，提升准确率（句末会有轻微延迟）。',
       volcengineAppKeyLabel: 'APP ID',
       volcengineAccessKeyLabel: 'Access Token',
       volcengineApiKeyLabel: 'API Key',
@@ -1949,6 +1996,9 @@ export const zhCN = {
       thinkingBudgetLabel: '思考预算 tokens',
       serviceTierLabel: '方舟低延迟推理（fast）',
       serviceTierHint: '仅适用于支持低延迟的方舟模型；不支持的模型可能返回 400。',
+      openaiServiceTierLabel: 'OpenAI Fast 模式',
+      openaiServiceTierHint:
+        'Fast 模式费用更高，详见 https://developers.openai.com/api/docs/pricing。不支持的模型或地区会返回错误。',
       responsesThinkingHint: '部分模型只能降低思考，不能完全关闭。推理请求不发送温度参数。',
       messagesThinkingHint:
         '旧模型或兼容网关可能需要固定预算；思考预算必须小于最大输出。开启思考时不发送温度参数。',
@@ -1999,6 +2049,7 @@ export const zhCN = {
       modelSaved: '已保存模型 {{model}}。',
       validateSuccess: '连接检查通过。',
       validateSuccessOmni: '文本连通性通过。这不代表音频听写可用，请再做一次短录音确认。',
+      validateSuccessRealtime: 'Realtime 会话连接与模型配置检查通过。请用短录音确认听写效果。',
       validateFailed: '连接检查未通过。',
       providerHttpStatus: '供应商接口返回 {{status}}，请检查 API Key 权限或 Endpoint。',
       endpointMustUseHttps:
@@ -2669,7 +2720,7 @@ export const zhCN = {
     foundryPrepareModelSkipped: '模型已下载，跳过下载阶段',
     foundryPrepareDone: '已完成',
     foundryPrepareWaiting: '等待中',
-    foundryApproxSizeMb: '约 {{mb}} MB',
+    foundryApproxSizeMb: '约 {{mb}} MB',
     foundryLanguageLabel: '识别语言',
     foundryLanguageAuto: '自动',
     foundryLanguageZh: '中文 zh',

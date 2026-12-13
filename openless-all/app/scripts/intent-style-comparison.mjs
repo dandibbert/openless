@@ -1,4 +1,3 @@
-// Offline report rendering. Network requests live only in the explicitly ignored Rust test.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -14,7 +13,7 @@ export function comparisonTemplate() {
     schemaVersion: evaluation.schemaVersion,
     provenance: evaluation.provenance,
     baselineVersion: '1.3.0',
-    candidateVersion: '1.6.0',
+    candidateVersion: '2.1.0',
     semanticReview: 'pending human review; no real model requests have been made',
     cases: evaluation.cases.map((entry) => ({ ...entry, old: null, new: null })),
   };

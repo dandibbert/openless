@@ -2,7 +2,6 @@ import { desktopGuideZhTW as desktopGuide } from './desktopGuide';
 import { siwcZhTW as siwc } from './siwc';
 import type { zhCN } from './zh-CN';
 
-// Traditional Chinese resources, sharing the same copy keys as the other seven locales.
 import { uiRefinementZhTW as uiRefinement } from './uiRefinement';
 import { experimentalAsrZhTW as experimentalAsr } from './experimentalAsr';
 import { askEntrySettingsZhTW as askEntrySettings } from './askEntrySettings';
@@ -1031,13 +1030,13 @@ export const zhTW: typeof zhCN = {
       },
       structured: {
         name: '清晰結構',
-        desc: '多個主題或步驟時，自動組織為分點列表。',
-        sample: '1. 主題一\na. 要點\nb. 要點\n2. 主題二\na. 要點\nb. 要點',
+        desc: '融合「語修」完全結構化整理與 AI 程式輔助，精準糾錯並按標題與編號分層輸出。',
+        sample: '1. 核心目標與模組調整\n   (a) 拆分執行邏輯...\n   (b) 保留完整參數...',
       },
       formal: {
         name: '正式表達',
-        desc: '工作溝通和郵件場景，更專業更完整。',
-        sample: '郵件場景自動識別問候 / 落款；不引入空泛客套。',
+        desc: '融匯「語修」整理能力與正式書面風範，運用「您」「貴方」等敬語得體表達。',
+        sample: '運用「您」「貴方」「煩請」「敬請」等敬語規範表達，清晰彙報、禮貌得體。',
       },
     },
     pack: {
@@ -1056,7 +1055,7 @@ export const zhTW: typeof zhCN = {
       uploadIcon: '為「{{name}}」上傳 SVG 圖示',
       resetIcon: '還原預設圖示',
       iconSaved: '圖示已儲存',
-      iconInvalid: '請選擇不含外部資源的有效 SVG 圖示（最大 256 KB）。',
+      iconInvalid: '請選擇不含外部資源的有效 SVG 圖示（最大 256 KB）。',
       iconSaveFailed: '圖示儲存失敗，請再試一次。',
       selectionListTitle: '選區書面潤色風格',
       selectionListDesc:
@@ -1499,8 +1498,6 @@ export const zhTW: typeof zhCN = {
       microphoneDialogTitle: '麥克風',
       microphoneDialogDesc: '選擇能捕捉到您聲音的麥克風。如果指示條沒有移動，請嘗試其他麥克風。',
       microphoneMonitorError: '輸入電平監聽失敗：{{message}}',
-      macosVoiceIsolationTitle: '系統「語音隔離」已開啟，可能過濾人聲導致無聲；建議切為標準模式',
-      macosVoiceIsolationAction: '更改麥克風模式',
       capsuleLabel: '錄音膠囊',
       capsuleDesc: '錄音 / 轉寫時在螢幕底部顯示半透明膠囊。',
       capsuleTranscriptLabel: '顯示串流原文',
@@ -1534,8 +1531,9 @@ export const zhTW: typeof zhCN = {
         androidEffectsHint: '使用裝置提供的回聲消除、降噪和自動增益。',
         effectsActive: '本次錄音已啟用系統音效。',
         spectrum: '輸入／處理後頻譜',
-        spectrumHint: '比較錄音處理前後的頻譜。',
-        spectrumLegend: '灰色：輸入 · 彩色：處理後 · 20 Hz–24 kHz',
+        spectrumHint:
+          '比較錄音處理前後的頻譜。',
+        spectrumLegend: '灰色：輸入 · 彩色：處理後 · 20 Hz–24 kHz',
         spectrumWaiting: '等待錄音',
         presets: '均衡器預設',
         choosePreset: '選擇預設',
@@ -1741,6 +1739,8 @@ export const zhTW: typeof zhCN = {
       validationHint:
         '手動發出一次實際請求，檢查目前設定；可能消耗服務額度。儲存設定不會自動驗證。',
       validationHintOmni: '手動發出文字連線請求，可能消耗伺服器額度',
+      validationHintRealtime:
+        '檢查 Realtime 連線和目前模型設定，不傳送音訊、不啟動麥克風，也不產生回覆。通過後請再用短錄音確認實際聽寫效果。',
       autoSaveHint: '修改欄位後會自動儲存；完成設定後，可手動驗證連線。',
       nameHint: '名稱僅用於區分同一供應商的多個渠道，不影響模型或連線。',
       errModel: '模型',
@@ -1792,7 +1792,46 @@ export const zhTW: typeof zhCN = {
       asrProviderDesc: '切換後將自動選用對應憑據。',
       asrTitle: 'ASR 語音（轉寫）',
       asrDesc: '用於將錄製的語音轉寫為文字。',
+      realtimeOptions: {
+        bearer: 'Bearer（主要 Key）',
+        apiKey: 'API-Key（主要 Key）',
+        headers: '僅使用額外 Headers',
+        minimal: 'minimal（最低公開等級）',
+        low: 'low（低）',
+        medium: 'medium（中）',
+        high: 'high（高）',
+        xhigh: 'xhigh（最高）',
+        authLabel: 'Realtime 驗證方式',
+        bearerHint: '主要 Key 寫入 Authorization: Bearer；額外 Headers 不覆寫驗證。',
+        apiKeyHint: '主要 Key 寫入 api-key Header；額外 Headers 不覆寫驗證。',
+        headersHint:
+          '僅傳送你明確填寫的額外 Headers；主要 Key 可留空。請在下方填寫服務要求的驗證 Header。',
+        effortLabel: '推理等級',
+        effortHint:
+          'Auto 依模型能力選擇；omit 不傳送等級，使用服務預設。none 為實驗選項，尚未列入公開介面列舉；低推理不等於關閉思考。',
+        auto: 'Auto（依能力，預設）',
+        omit: 'omit（使用服務預設）',
+        none: 'none（實驗）',
+        fallbackLabel: '不支援 none 時回退 low 一次',
+        fallbackHint:
+          '僅對明確拒絕 none 的協定或參數錯誤回退；網路逾時、額度等其他錯誤不會自動切換。',
+        configError: '無法讀取或儲存 Realtime 設定。可重新讀取或重設此供應商的選項。',
+        retry: '重新讀取',
+        reset: '重設選項',
+        optionalKey: '主要 API Key（僅 Headers 模式可空白）',
+        modelCandidates: '載入模型候選',
+        modelCandidatesHint:
+          '候選可能來自內建目錄或服務回傳，不代表帳號的全部可用模型。請驗證所選設定。',
+        openaiNotice:
+          'OpenAI GA Realtime 相容協定，輸出文字。16 kHz 錄音持續轉為 24 kHz 上傳；預設 API 根網址 https://api.openai.com/v1。自訂網址必須相容同一協定，並非任意 WebSocket 服務都能使用。',
+        dashscopeNotice:
+          '百煉 Qwen 3.5 / 3.8 Realtime 文字整理協定，上傳 16 kHz PCM。預設公共入口 wss://dashscope.aliyuncs.com/api-ws/v1/realtime；Qwen 3.8 必須填寫業務空間專屬網域。本通道僅整理音訊；選取問答等純文字任務仍使用另行設定的文字模型。',
+        legacyNotice:
+          '舊 Qwen3 Realtime 文字整理協定，上傳 16 kHz PCM，預設公共入口 wss://dashscope.aliyuncs.com/api-ws/v1/realtime。與新版協定分開；不傳送 OpenAI 推理參數。純文字輔助任務使用另行設定的文字模型。',
+      },
       omniTitle: '多模態模型',
+      openaiRealtimeOmniNotice:
+        'OpenAI GA Realtime 相容協定，輸出文字。16 kHz 錄音持續轉為 24 kHz 上傳；預設 API 根網址 https://api.openai.com/v1。自訂網址必須相容同一協定，並非任意 WebSocket 服務都能使用。',
       omniDesc: '一個模型直接接收「提示詞 + 音訊」一步輸出最終文字（實驗性管線）。',
       pipelineModeLabel: '識別管線',
       pipelineModeHint: '傳統 = ASR 轉寫 + LLM 潤色兩段式；多模態 = 單一多模態模型一次完成。',
@@ -1859,6 +1898,9 @@ export const zhTW: typeof zhCN = {
         asrLocalQwen3C: '本地 Qwen3-ASR（C / CPU）',
         asrAppleSpeech: 'Apple 語音（macOS）',
         omniOpenai: 'OpenAI（支援音訊）',
+        omniOpenaiRealtime: 'OpenAI GA 相容 Realtime',
+        omniDashscopeRealtime: '百煉 Realtime（Qwen 3.5 / 3.8）',
+        omniDashscopeRealtimeLegacy: '百煉 Realtime（舊 Qwen3）',
         omniGemini: 'Google Gemini',
         omniDashscope: '阿里雲百煉 Omni',
       },
@@ -1881,6 +1923,12 @@ export const zhTW: typeof zhCN = {
       asrAdvancedEnableItnLabel: '數字正規化 (enable_itn)',
       asrAdvancedEnableItnHint:
         '把口語數字/單位正規化為阿拉伯數字（如「二零二六年」→「2026年」）。關閉後保留原始文字。',
+      asrAdvancedEnableDdcLabel: '語意順滑 (enable_ddc)',
+      asrAdvancedEnableDdcHint:
+        '在火山引擎 ASR 階段自動過濾語氣詞、口吃與無意義重複。',
+      asrAdvancedEnableNonstreamLabel: '二遍辨識 (enable_nonstream)',
+      asrAdvancedEnableNonstreamHint:
+        '在停頓/句末觸發非串流高精度重辨識，提升準確率（句末會有輕微延遲）。',
       volcengineAppKeyLabel: 'APP ID',
       volcengineAccessKeyLabel: 'Access Token',
       volcengineApiKeyLabel: 'API Key',
@@ -1951,6 +1999,9 @@ export const zhTW: typeof zhCN = {
       thinkingBudgetLabel: '思考預算 tokens',
       serviceTierLabel: '方舟低延遲推理（fast）',
       serviceTierHint: '僅適用於支援低延遲的方舟模型；不支援的模型可能回傳 400。',
+      openaiServiceTierLabel: 'OpenAI Fast 模式',
+      openaiServiceTierHint:
+        'Fast 模式費用更高，詳見 https://developers.openai.com/api/docs/pricing。不支援的模型或地區會回傳錯誤。',
       responsesThinkingHint: '部分模型只能降低思考，無法完全關閉。推理請求不傳送溫度引數。',
       messagesThinkingHint:
         '舊模型或相容閘道可能需要固定預算；思考預算必須小於最大輸出。開啟思考時不傳送溫度引數。',
@@ -2001,6 +2052,7 @@ export const zhTW: typeof zhCN = {
       modelSaved: '已儲存模型 {{model}}。',
       validateSuccess: '連線檢查透過。',
       validateSuccessOmni: '文字連通性通過。這不代表音訊聽寫可用，請再做一次短錄音確認。',
+      validateSuccessRealtime: 'Realtime 工作階段連線與模型設定檢查通過。請用短錄音確認聽寫效果。',
       validateFailed: '連線檢查未透過。',
       providerHttpStatus: '供應商介面返回 {{status}}，請檢查 API Key 權限或 Endpoint。',
       endpointMustUseHttps:
@@ -2670,7 +2722,7 @@ export const zhTW: typeof zhCN = {
     foundryPrepareModelSkipped: '模型已下載，跳過下載階段',
     foundryPrepareDone: '已完成',
     foundryPrepareWaiting: '等待中',
-    foundryApproxSizeMb: '約 {{mb}} MB',
+    foundryApproxSizeMb: '約 {{mb}} MB',
     foundryLanguageLabel: '識別語言',
     foundryLanguageAuto: '自動',
     foundryLanguageZh: '中文 zh',

@@ -1,5 +1,3 @@
-// Included in api::tests: production capture, settings and provider boundaries.
-
 struct DocPermissionCredentials {
     inner: Arc<crate::InMemoryCredentialStore>,
     armed: Arc<AtomicBool>,
@@ -275,8 +273,6 @@ async fn recording_snapshot_revoked_while_provider_credentials_wait_never_dispat
                     }
                 }
                 requests.send(String::from_utf8(bytes).unwrap()).unwrap();
-                // No translation marker: the translation run must use its
-                // existing document-free plain-translation fallback.
                 let body = "data: {\"choices\":[{\"delta\":{\"content\":\"result\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
                 write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             }
@@ -337,11 +333,19 @@ async fn recording_snapshot_revoked_while_provider_credentials_wait_never_dispat
             assert!(!request.contains("DOC-BEFORE") && !request.contains("DOC-AFTER"));
             assert!(!request.contains("DOC-SELECTION") && !request.contains("LEGACY-DOC"));
             assert!(!request.contains("<cursor_context>"));
+            let (_, body) = request.split_once("\r\n\r\n").unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(body).unwrap();
+            let user = parsed["messages"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["content"]
+                .as_str()
+                .unwrap();
+            assert!(!user.contains("<document>"));
         }
         assert!(requests[0].contains("FROZEN-DOC-STYLE"));
         if translation {
-            // English uses the dedicated Chinese-to-English system rules, rather
-            // than interpolating the target-language preference into a generic prompt.
             let (_, body) = requests[1].split_once("\r\n\r\n").unwrap();
             let fallback: serde_json::Value = serde_json::from_str(body).unwrap();
             let system = fallback["messages"][0]["content"].as_str().unwrap();

@@ -10,7 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::asr::soniox::{PROVIDER_ID as SONIOX_PROVIDER_ID, TARGET_AUDIO_CHUNK_BYTES};
 use crate::asr::soniox_recovery::{self, HOP, RATE};
-use crate::auxiliary::{AsrCallLabel, AuxiliaryApi, AuxiliaryService};
+use crate::auxiliary::{AsrCallLabel, AuxiliaryApi, AuxiliaryService, RetranscriptionRequest};
 use crate::cloud_providers::SharedCloudTranscriptionEngine;
 use crate::credentials::{
     CredentialKey, CredentialNamespace, CredentialStore, InMemoryCredentialStore, ProviderSlot,
@@ -31,6 +31,10 @@ use crate::testing::FixtureTextPolisher;
 use crate::types::SessionId;
 use crate::vocabulary::DictionaryStore;
 use crate::{BackendError, BackendErrorCode, TokioTaskSpawner};
+
+fn archive_request(archive: Arc<dyn RecordingArchive>) -> RetranscriptionRequest {
+    RetranscriptionRequest { archive, pipeline_mode: None, style_pack_id: None, omni_provider_id: None, translation_active: false, front_app: None }
+}
 
 fn tone(frames: usize, peak: f64) -> Vec<i16> {
     let len = frames * HOP;
@@ -287,6 +291,7 @@ fn soniox_context(model: &str, stable: bool) -> Arc<DictationContext> {
         vec!["OpenLess".to_string()],
         Vec::new(),
         &DictationStartOptions::default(),
+        &crate::PlatformProfile::portable(),
     );
     context.recording.transcribe_after_stop = stable;
     Arc::new(context)
@@ -386,7 +391,7 @@ async fn history_retranscribe_recovers_empty_soniox_v6_over_loopback_websocket_a
         "openless-soniox-v6-prefs-{}.json",
         uuid::Uuid::new_v4()
     ));
-    let prefs_store = Arc::new(PreferencesStore::open(prefs_path.clone()).unwrap());
+    let prefs_store = Arc::new(PreferencesStore::open(prefs_path.clone(), &crate::PlatformProfile::portable()).unwrap());
     prefs_store
         .update(|prefs| {
             prefs.active_asr_provider = SONIOX_PROVIDER_ID.to_string();
@@ -401,6 +406,7 @@ async fn history_retranscribe_recovers_empty_soniox_v6_over_loopback_websocket_a
     dict_store.add("OpenLess".into(), None).unwrap();
 
     let service = AuxiliaryService::new(
+        Arc::new(crate::BackendConfig::default()),
         prefs_store,
         Arc::new(StylePackStore::in_memory()),
         dict_store,
@@ -411,7 +417,7 @@ async fn history_retranscribe_recovers_empty_soniox_v6_over_loopback_websocket_a
     );
 
     let archive = InMemoryArchive::new(original_pcm.clone());
-    let output = service.retranscribe_archive(archive.clone()).await.unwrap();
+    let output = service.retranscribe_archive(archive_request(archive.clone())).await.unwrap();
     let _ = std::fs::remove_file(dict_path);
     let _ = std::fs::remove_file(prefs_path);
 
@@ -1050,7 +1056,7 @@ async fn history_retranscribe_keeps_channel_snapshot_on_mid_flight_switch_and_fa
     let store = Arc::new(InMemoryCredentialStore::default());
     write_soniox_creds(
         &store,
-        "wss://stt-rt.soniox.com/transcribe-websocket",
+        "ws://127.0.0.1:1",
         "stt-rt-v6",
     )
     .await;
@@ -1063,7 +1069,7 @@ async fn history_retranscribe_keeps_channel_snapshot_on_mid_flight_switch_and_fa
         "openless-soniox-v6-switch-prefs-{}.json",
         uuid::Uuid::new_v4()
     ));
-    let prefs_store = Arc::new(PreferencesStore::open(prefs_path.clone()).unwrap());
+    let prefs_store = Arc::new(PreferencesStore::open(prefs_path.clone(), &crate::PlatformProfile::portable()).unwrap());
     prefs_store
         .update(|prefs| {
             prefs.active_asr_provider = SONIOX_PROVIDER_ID.to_string();
@@ -1075,6 +1081,7 @@ async fn history_retranscribe_keeps_channel_snapshot_on_mid_flight_switch_and_fa
         uuid::Uuid::new_v4()
     ));
     let service = AuxiliaryService::new(
+        Arc::new(crate::BackendConfig::default()),
         prefs_store.clone(),
         Arc::new(StylePackStore::in_memory()),
         Arc::new(DictionaryStore::at_path(dict_path.clone())),
@@ -1087,7 +1094,7 @@ async fn history_retranscribe_keeps_channel_snapshot_on_mid_flight_switch_and_fa
     let archive = InMemoryArchive::new(original_pcm.clone());
     let task = tokio::spawn({
         let archive = archive.clone();
-        async move { service.retranscribe_archive(archive).await }
+        async move { service.retranscribe_archive(archive_request(archive)).await }
     });
     enter_first.notified().await;
 

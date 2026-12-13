@@ -1,4 +1,3 @@
-//! Adapted from PR #1399: prefer the Aliyun binary, retain the same signed bytes on GitHub.
 use std::time::Duration;
 const BUDGET: Duration = Duration::from_secs(8);
 
@@ -34,12 +33,12 @@ fn parts(raw: &str, github: bool) -> Option<(String, String)> {
         if url.host_str()? != "github.com" {
             return None;
         }
-        "/Open-Less/openless/releases/download/"
+        "/dandibbert/openless/releases/download/"
     } else {
-        if url.host_str()? != "dl.aeoform.com" {
+        if url.host_str()? != "fastgit.cc" {
             return None;
         }
-        "/releases/"
+        "/https://github.com/dandibbert/openless/releases/download/"
     };
     let mut path = url.path().strip_prefix(prefix)?.split('/');
     let tag = decode(path.next()?)?;
@@ -52,21 +51,19 @@ fn parts(raw: &str, github: bool) -> Option<(String, String)> {
 pub(crate) fn github_fallback_for_cdn_artifact(raw: &str) -> Option<String> {
     let (tag, asset) = parts(raw, false)?;
     Some(format!(
-        "https://github.com/Open-Less/openless/releases/download/{}/{}",
+        "https://github.com/dandibbert/openless/releases/download/{}/{}",
         encode(&tag),
         encode(&asset)
     ))
 }
-fn aliyun_for_github(raw: &str) -> Option<String> {
+fn mirror_for_github(raw: &str) -> Option<String> {
     let (tag, asset) = parts(raw, true)?;
     Some(format!(
-        "https://dl.aeoform.com/releases/{}/{}",
+        "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/{}/{}",
         encode(&tag),
         encode(&asset)
     ))
 }
-/// A failed/forbidden HEAD is confirmed with a bounded range request. Redirects
-/// use the updater's existing origin allowlist; neither probe buffers the payload.
 async fn available(raw: &str) -> bool {
     let Ok(url) = url::Url::parse(raw) else {
         return false;
@@ -94,7 +91,7 @@ async fn available(raw: &str) -> bool {
 pub(crate) async fn resolve_artifact_download_url(raw: &str) -> String {
     let cdn = if parts(raw, false).is_some() {
         raw.to_string()
-    } else if let Some(cdn) = aliyun_for_github(raw) {
+    } else if let Some(cdn) = mirror_for_github(raw) {
         cdn
     } else {
         return raw.to_string();
@@ -112,22 +109,22 @@ mod tests {
     #[test]
     fn exact_asset_mapping_and_rejection() {
         let cdn =
-            "https://dl.aeoform.com/releases/v2-Beta.1-tauri/OpenLess_2%2Bbuild_x64-setup.exe";
+            "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/v2-Beta.1-tauri/OpenLess_2%2Bbuild_x64-setup.exe";
         let github = github_fallback_for_cdn_artifact(cdn).unwrap();
-        assert_eq!(aliyun_for_github(&github).unwrap(), cdn);
+        assert_eq!(mirror_for_github(&github).unwrap(), cdn);
         assert_eq!(
             github_fallback_for_cdn_artifact(&cdn.replace("%2B", "+")).unwrap(),
             github
         );
         for invalid in [
-            "http://dl.aeoform.com/releases/v2/a",
-            "https://dl.aeoform.com.attacker.invalid/releases/v2/a",
-            "https://u@dl.aeoform.com/releases/v2/a",
-            "https://dl.aeoform.com/releases/v2/a%2Fb",
-            "https://dl.aeoform.com/releases/v2/a?x=1",
-            "https://dl.aeoform.com/releases/v2/a/b",
-            "https://dl.aeoform.com/releases/v2/%2e%2e",
-            "https://dl.aeoform.com/updates/beta/latest.json",
+            "http://fastgit.cc/releases/v2/a",
+            "https://fastgit.cc.attacker.invalid/releases/v2/a",
+            "https://u@fastgit.cc/releases/v2/a",
+            "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/v2/a%2Fb",
+            "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/v2/a?x=1",
+            "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/v2/a/b",
+            "https://fastgit.cc/https://github.com/dandibbert/openless/releases/download/v2/%2e%2e",
+            "https://fastgit.cc/updates/beta/latest.json",
         ] {
             assert!(
                 github_fallback_for_cdn_artifact(invalid).is_none(),
