@@ -126,10 +126,11 @@ fn frozen_v1_registry_keeps_composition_classification_and_exact_device_profile_
     use registry::PreferenceClass::{DeviceProfile, Excluded, Portable};
     assert_eq!(registry::preference_field("macosCompositionInput").unwrap().class, Excluded);
     assert_eq!(registry::preference_field("windowsCompositionInput").unwrap().class, Portable);
-    // Copied from the v1 registry at 79a0d54b; no profile/target-dependent list.
+    // Upstream v1 registry at 79a0d54b plus the fork's pre-existing
+    // reviewBeforeInsert device preference (14a73ea9); no target-dependent list.
     let expected: std::collections::BTreeSet<_> = [
         "hotkey", "dictationHotkey", "microphoneDeviceName", "useSystemProxy", "insertAtCurrentCursor",
-        "restoreClipboardAfterPaste", "pasteShortcut", "allowNonTsfInsertionFallback",
+        "reviewBeforeInsert", "restoreClipboardAfterPaste", "pasteShortcut", "allowNonTsfInsertionFallback",
         "windowsInsertionMode", "windowsSendInputNewlineMode", "macosNewlineMode",
         "windowsSendInputInsertionOnly", "windowsShowOpenlessInKeyboardList",
         concat!("qa", "Hotkey"), "qaCompanionKey", "dictationReferencesEnabled",
@@ -149,6 +150,29 @@ fn frozen_v1_registry_keeps_composition_classification_and_exact_device_profile_
     let actual: std::collections::BTreeSet<_> = registry::PREFERENCE_FIELDS.iter()
         .filter(|field| field.class == DeviceProfile).map(|field| field.key).collect();
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn fork_review_before_insert_is_a_boolean_device_profile_preference() {
+    // Older profiles may omit the fork-specific preference.
+    let old = sample().documents().clone();
+    validate_sync_documents(old, Revision::new(3)).unwrap();
+    for enabled in [false, true] {
+        let mut data = snapshot();
+        data.preferences = SecretJson::new(json!({"reviewBeforeInsert": enabled}));
+        let exported = export_snapshot(data).unwrap();
+        let docs = exported.documents.documents();
+        assert!(!docs.documents.iter().any(|doc|
+            doc.kind == DocumentKind::Preferences && doc.id == "reviewBeforeInsert"));
+        let profile = docs.documents.iter().find(|doc| doc.kind == DocumentKind::DeviceProfile).unwrap();
+        assert_eq!(profile.value["preferences"]["reviewBeforeInsert"], json!(enabled));
+        let prefs: crate::UserPreferences = serde_json::from_value(profile.value["preferences"].clone()).unwrap();
+        assert_eq!(prefs.review_before_insert, enabled);
+        let mut malformed = docs.clone();
+        let profile = malformed.documents.iter_mut().find(|doc| doc.kind == DocumentKind::DeviceProfile).unwrap();
+        profile.value["preferences"]["reviewBeforeInsert"] = json!("true");
+        assert_eq!(validate_sync_documents(malformed, Revision::new(3)).unwrap_err(), DocumentError::InvalidDocument);
+    }
 }
 
 #[test]
