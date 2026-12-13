@@ -500,11 +500,12 @@ async fn retranscribe_segment_with_recovery(
     let first = retranscribe_segment(service, context, fallback_label, pcm).await?;
     if audio_optimization == RetranscribeAudioOptimization::Original
         || !first.text.trim().is_empty()
-        || !crate::asr::soniox_recovery::is_eligible(
+        || !(crate::asr::soniox_recovery::is_eligible(
             &context.asr.provider_type,
             context.asr.model.as_deref(),
             Some(&first.asr),
-        )
+        ) || (first.asr.provider == crate::asr::soniox::PROVIDER_ID
+            && first.asr.model.as_deref() == Some(crate::asr::soniox_async::MODEL)))
     {
         return Ok(first);
     }
@@ -603,6 +604,28 @@ async fn retranscribe_segment(
     fallback_label: &AsrCallLabel,
     pcm: &[u8],
 ) -> Result<RetranscriptionResult, RetranscriptionFailure> {
+    if context.asr.provider_type == crate::asr::soniox::PROVIDER_ID {
+        let attempted_asr = AsrCallLabel::new(
+            crate::asr::soniox::PROVIDER_ID,
+            Some(crate::asr::soniox_async::MODEL.to_string()),
+        );
+        match crate::cloud_providers::retranscribe_soniox_archive(
+            service.credential_store.as_ref(),
+            context,
+            pcm,
+        ).await {
+            Ok(Some(output)) => return Ok(RetranscriptionResult {
+                text: output.text,
+                duration_ms: output.duration_ms,
+                asr: attempted_asr,
+            }),
+            Ok(None) => {} // A custom gateway retains its existing replay path.
+            Err(error) => return Err(RetranscriptionFailure {
+                error,
+                attempted_asr: Some(attempted_asr),
+            }),
+        }
+    }
     let session_id = SessionId::new();
     let pace_replay = context.asr.provider_type == "volcengine";
     let session = service

@@ -694,6 +694,28 @@ async fn read_asr_channel_credentials(
     Ok(entries.into_iter().collect())
 }
 
+/// Archived audio has no live latency requirement. Reuse the selected channel
+/// credentials and region. None means a custom gateway retains its replay path.
+pub(crate) async fn retranscribe_soniox_archive(
+    credentials: &dyn CredentialStore,
+    context: &DictationContext,
+    pcm: &[u8],
+) -> Result<Option<TranscriptOutput>, BackendError> {
+    let values = read_asr_channel_credentials(credentials, &context.asr.provider_id).await?;
+    let endpoint = values.get(ASR_ENDPOINT_ACCOUNT).and_then(|value| value.as_deref()).unwrap_or_default();
+    let Some(base) = crate::asr::soniox_async::api_base(endpoint) else {
+        return Ok(None);
+    };
+    let key = values.get(ASR_API_KEY_ACCOUNT).and_then(|value| value.as_deref()).unwrap_or_default();
+    crate::asr::soniox_async::transcribe(
+        base,
+        key,
+        pcm,
+        &context.polish.hotwords,
+        &context.polish.working_languages,
+    ).await.map(Some)
+}
+
 pub(crate) async fn asr_channel_configured(
     credentials: &dyn CredentialStore,
     asr: &crate::dictation_context::ProviderInvocation,
