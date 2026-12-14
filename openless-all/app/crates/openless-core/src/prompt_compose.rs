@@ -617,7 +617,20 @@ fn language_policy_block(
         .filter(|s| !s.is_empty())
         .collect();
 
+    let has_japanese =
+        crate::streaming_insert::working_languages_include_japanese(working_languages)
+            || output_language_preference == OutputLanguagePreference::Ja;
+    let has_recognized_working_lang = working_languages
+        .iter()
+        .any(|lang| crate::language_catalog::language_code(lang).is_some());
+    let working_includes_chinese = !has_recognized_working_lang
+        || crate::streaming_insert::working_languages_include_chinese(working_languages);
+
     let output_line = match output_language_preference {
+        // When Japanese is explicitly in working languages, do not inject an unscoped
+        // Chinese output-language preference that pulls Japanese utterances or kanji
+        // toward Chinese; keep Chinese script preference scoped to Chinese segments only.
+        OutputLanguagePreference::ZhCn | OutputLanguagePreference::ZhTw if has_japanese => None,
         OutputLanguagePreference::ZhCn => Some("最终输出语言偏好：简体中文。"),
         OutputLanguagePreference::ZhTw => Some("最終輸出語言偏好：繁體中文。"),
         OutputLanguagePreference::En => Some("Output language preference: English."),
@@ -626,16 +639,49 @@ fn language_policy_block(
         OutputLanguagePreference::Auto => None,
     };
 
-    // Deduplicate script preference when output language already locks Simplified/Traditional Chinese.
-    let script_line = match (chinese_script_preference, output_language_preference) {
-        (ChineseScriptPreference::Simplified, OutputLanguagePreference::ZhCn)
-        | (ChineseScriptPreference::Traditional, OutputLanguagePreference::ZhTw)
-        | (ChineseScriptPreference::Auto, _) => None,
-        (ChineseScriptPreference::Simplified, _) => Some("中文输出偏好：简体中文。"),
-        (ChineseScriptPreference::Traditional, _) => Some("中文输出偏好：繁体中文。"),
+    let effective_script_pref = match (chinese_script_preference, output_language_preference) {
+        (ChineseScriptPreference::Auto, OutputLanguagePreference::ZhCn) if has_japanese => {
+            ChineseScriptPreference::Simplified
+        }
+        (ChineseScriptPreference::Auto, OutputLanguagePreference::ZhTw) if has_japanese => {
+            ChineseScriptPreference::Traditional
+        }
+        (pref, _) => pref,
     };
 
-    if langs.is_empty() && script_line.is_none() && output_line.is_none() {
+    // Deduplicate script preference when output language already locks Simplified/Traditional
+    // Chinese, and omit Chinese script directives when working languages exclude Chinese.
+    let script_line = if !working_includes_chinese {
+        None
+    } else {
+        match (
+            effective_script_pref,
+            output_line.is_some(),
+            output_language_preference,
+        ) {
+            (ChineseScriptPreference::Simplified, true, OutputLanguagePreference::ZhCn)
+            | (ChineseScriptPreference::Traditional, true, OutputLanguagePreference::ZhTw)
+            | (ChineseScriptPreference::Auto, _, _) => None,
+            (ChineseScriptPreference::Simplified, _, _) if has_japanese => {
+                Some("中文输出偏好：简体中文（仅适用于中文内容，严禁作用于日语）。")
+            }
+            (ChineseScriptPreference::Traditional, _, _) if has_japanese => {
+                Some("中文输出偏好：繁体中文（仅适用于中文内容，严禁作用于日语）。")
+            }
+            (ChineseScriptPreference::Simplified, _, _) => Some("中文输出偏好：简体中文。"),
+            (ChineseScriptPreference::Traditional, _, _) => Some("中文输出偏好：繁体中文。"),
+        }
+    };
+
+    let japanese_kanji_guard = has_japanese.then_some(
+        "语言与字形保真：严格保持说话人的原始语言，不得跨语种改写；输出日语时必须使用标准日文汉字（常用漢字/新字体），严禁将日文汉字改写为简体中文或繁体中文字形。",
+    );
+
+    if langs.is_empty()
+        && script_line.is_none()
+        && output_line.is_none()
+        && japanese_kanji_guard.is_none()
+    {
         return None;
     }
 
@@ -647,6 +693,9 @@ fn language_policy_block(
         lines.push(line.to_string());
     }
     if let Some(line) = output_line {
+        lines.push(line.to_string());
+    }
+    if let Some(line) = japanese_kanji_guard {
         lines.push(line.to_string());
     }
     Some(lines.join("\n"))
@@ -1306,5 +1355,56 @@ mod clean_slate_architecture_tests {
             assert!(user_a.contains("<scene>应用：Notes</scene>"));
             assert!(user_b.contains("<scene>应用：Mail</scene>"));
         }
+    }
+
+    #[test]
+    fn japanese_working_language_guards_kanji_and_scopes_legacy_chinese_preferences() {
+        // Mixed Chinese + Japanese with legacy Simplified/ZhCn preferences:
+        // must not emit unscoped "最终输出语言偏好：简体中文。", must scope Chinese script
+        // preference to Chinese only, and must include the Japanese kanji preservation guard.
+        let mixed = compile_dictation_prompt(&PromptCompileRequest {
+            input_kind: PromptInputKind::AudioStream,
+            input_text: "",
+            style_system_prompt: "STYLE",
+            hotwords: &[],
+            working_languages: &["简体中文".into(), "日本語".into()],
+            chinese_script_preference: ChineseScriptPreference::Simplified,
+            output_language_preference: OutputLanguagePreference::ZhCn,
+            front_app: None,
+            input_scene: None,
+            cursor_context: None,
+            recent_polished_turns: &[],
+            expression_instructions: None,
+            has_materials: false,
+            translation_target_language: None,
+        });
+        assert!(mixed.system.contains("工作语言：简体中文、日本語。"));
+        assert!(!mixed.system.contains("最终输出语言偏好：简体中文。"));
+        assert!(mixed
+            .system
+            .contains("中文输出偏好：简体中文（仅适用于中文内容，严禁作用于日语）。"));
+        assert!(mixed.system.contains("标准日文汉字"));
+
+        // Japanese-only working language omits Chinese script directives completely.
+        let ja_only = compile_dictation_prompt(&PromptCompileRequest {
+            input_kind: PromptInputKind::AudioStream,
+            input_text: "",
+            style_system_prompt: "STYLE",
+            hotwords: &[],
+            working_languages: &["日本語".into()],
+            chinese_script_preference: ChineseScriptPreference::Simplified,
+            output_language_preference: OutputLanguagePreference::ZhCn,
+            front_app: None,
+            input_scene: None,
+            cursor_context: None,
+            recent_polished_turns: &[],
+            expression_instructions: None,
+            has_materials: false,
+            translation_target_language: None,
+        });
+        assert!(ja_only.system.contains("工作语言：日本語。"));
+        assert!(!ja_only.system.contains("最终输出语言偏好：简体中文。"));
+        assert!(!ja_only.system.contains("中文输出偏好：简体中文"));
+        assert!(ja_only.system.contains("标准日文汉字"));
     }
 }

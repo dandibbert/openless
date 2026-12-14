@@ -96,8 +96,104 @@ impl StreamingInsertState {
     }
 }
 
+/// Returns true if `text` contains any Japanese kana (hiragana, katakana, or halfwidth katakana).
+///
+/// Running OpenCC Chinese simplified/traditional conversion over Japanese text silently rewrites
+/// Japanese kanji that share codepoints with Traditional/Simplified Chinese (e.g. `電話` → `电话`,
+/// `時間` → `时间`, `確認` → `确认`). Detecting kana lets us leave Japanese text untouched.
+pub fn contains_japanese_kana(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(
+            ch,
+            '\u{3040}'..='\u{309F}'
+                | '\u{30A0}'..='\u{30FF}'
+                | '\u{31F0}'..='\u{31FF}'
+                | '\u{FF66}'..='\u{FF9F}'
+        )
+    })
+}
+
+fn is_chinese_language_code(code: &str) -> bool {
+    matches!(code, "zh-Hans" | "zh-Hant" | "zh")
+}
+
+/// Returns true if `working_languages` includes Japanese (`日本語` / `ja` / `Japanese`).
+pub fn working_languages_include_japanese(working_languages: &[String]) -> bool {
+    working_languages.iter().any(|lang| {
+        crate::language_catalog::language_code(lang).as_deref() == Some("ja")
+    })
+}
+
+/// Returns true if `working_languages` includes any Chinese variant (`简体中文`, `繁體中文`, `zh`, etc.).
+pub fn working_languages_include_chinese(working_languages: &[String]) -> bool {
+    working_languages.iter().any(|lang| {
+        crate::language_catalog::language_code(lang)
+            .as_deref()
+            .is_some_and(is_chinese_language_code)
+    })
+}
+
+/// Resolves whether local OpenCC Chinese script conversion should apply for a dictation session.
+///
+/// Conversion is disabled when translating into a recognized non-Chinese language (e.g. Japanese),
+/// or during normal dictation when `working_languages` specifies recognized language(s) without any
+/// Chinese entry (so even kanji-only Japanese utterances like `確認` are never rewritten).
+pub fn effective_chinese_script_preference(
+    preference: ChineseScriptPreference,
+    working_languages: &[String],
+    translation_active: bool,
+    translation_target_language: &str,
+) -> ChineseScriptPreference {
+    if preference == ChineseScriptPreference::Auto {
+        return ChineseScriptPreference::Auto;
+    }
+    if translation_active {
+        if let Some(code) = crate::language_catalog::language_code(translation_target_language) {
+            if !is_chinese_language_code(&code) {
+                return ChineseScriptPreference::Auto;
+            }
+        }
+        return preference;
+    }
+    let has_recognized_language = working_languages
+        .iter()
+        .any(|lang| crate::language_catalog::language_code(lang).is_some());
+    if has_recognized_language && !working_languages_include_chinese(working_languages) {
+        return ChineseScriptPreference::Auto;
+    }
+    preference
+}
+
+/// Returns true when local OpenCC conversion must wait for the complete output instead of running
+/// per streamed delta.
+///
+/// Besides `Traditional` script conversion, `Simplified` conversion is also deferred whenever
+/// Japanese is in `working_languages`, because an early kanji-only delta (e.g. `電話`) would
+/// otherwise be converted before subsequent kana (`を確認します`) arrive.
+pub fn requires_deferred_chinese_script_conversion(
+    preference: ChineseScriptPreference,
+    working_languages: &[String],
+    translation_active: bool,
+    translation_target_language: &str,
+) -> bool {
+    let effective = effective_chinese_script_preference(
+        preference,
+        working_languages,
+        translation_active,
+        translation_target_language,
+    );
+    effective == ChineseScriptPreference::Traditional
+        || (effective == ChineseScriptPreference::Simplified
+            && !translation_active
+            && working_languages_include_japanese(working_languages))
+}
+
 pub fn apply_chinese_script_preference(text: &str, preference: ChineseScriptPreference) -> String {
     use ferrous_opencc::config::BuiltinConfig;
+
+    if preference == ChineseScriptPreference::Auto || contains_japanese_kana(text) {
+        return text.to_string();
+    }
 
     let config = match preference {
         ChineseScriptPreference::Simplified => Some(BuiltinConfig::T2s),
@@ -365,5 +461,85 @@ mod tests {
         assert!(streaming_insert_eligible(true, false, false, false));
         assert!(streaming_insert_eligible(true, true, false, false));
         assert!(!streaming_insert_eligible(true, false, true, false));
+    }
+
+    #[test]
+    fn chinese_script_preference_preserves_japanese_kanji() {
+        let japanese_hiragana = "電話と会議の時間を確認してください。問題があれば連絡します。";
+        assert_eq!(
+            apply_chinese_script_preference(japanese_hiragana, ChineseScriptPreference::Simplified),
+            japanese_hiragana
+        );
+        assert_eq!(
+            apply_chinese_script_preference(japanese_hiragana, ChineseScriptPreference::Traditional),
+            japanese_hiragana
+        );
+
+        let japanese_katakana = "テスト結果を確認完了";
+        assert_eq!(
+            apply_chinese_script_preference(japanese_katakana, ChineseScriptPreference::Simplified),
+            japanese_katakana
+        );
+
+        // Pure Chinese text still converts as configured.
+        assert_eq!(
+            apply_chinese_script_preference("電話確認會議時間", ChineseScriptPreference::Simplified),
+            "电话确认会议时间"
+        );
+        assert_eq!(
+            apply_chinese_script_preference("电话确认会议时间", ChineseScriptPreference::Traditional),
+            "電話確認會議時間"
+        );
+    }
+
+    #[test]
+    fn effective_script_preference_gates_japanese_only_and_translation_targets() {
+        let ja_only = vec!["日本語".to_string()];
+        let zh_and_ja = vec!["简体中文".to_string(), "日本語".to_string()];
+        let zh_only = vec!["简体中文".to_string()];
+
+        // Japanese-only working languages disable OpenCC even for kanji-only utterances.
+        assert_eq!(
+            effective_chinese_script_preference(
+                ChineseScriptPreference::Simplified,
+                &ja_only,
+                false,
+                "",
+            ),
+            ChineseScriptPreference::Auto
+        );
+        // Translating into Japanese disables Chinese OpenCC.
+        assert_eq!(
+            effective_chinese_script_preference(
+                ChineseScriptPreference::Simplified,
+                &zh_only,
+                true,
+                "日本語",
+            ),
+            ChineseScriptPreference::Auto
+        );
+        // Mixed Chinese + Japanese keeps Simplified for Chinese, but defers streaming conversion
+        // until the full utterance arrives so kanji-only initial deltas are not prematurely rewritten.
+        assert_eq!(
+            effective_chinese_script_preference(
+                ChineseScriptPreference::Simplified,
+                &zh_and_ja,
+                false,
+                "",
+            ),
+            ChineseScriptPreference::Simplified
+        );
+        assert!(requires_deferred_chinese_script_conversion(
+            ChineseScriptPreference::Simplified,
+            &zh_and_ja,
+            false,
+            "",
+        ));
+        assert!(!requires_deferred_chinese_script_conversion(
+            ChineseScriptPreference::Simplified,
+            &zh_only,
+            false,
+            "",
+        ));
     }
 }

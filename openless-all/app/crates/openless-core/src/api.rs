@@ -2151,11 +2151,10 @@ impl ActiveTextInsertion {
                 && crate::streaming_insert::streaming_insert_eligible(
                     context.insertion.streaming,
                     context.polish.translation_active,
-                    context.polish.chinese_script_preference
-                        == crate::shared_types::ChineseScriptPreference::Traditional,
+                    context.requires_deferred_chinese_script_conversion(),
                     !context.insertion.allow_streaming,
                 ),
-            script: context.polish.chinese_script_preference,
+            script: context.effective_chinese_script_preference(),
             save_streamed_text_to_clipboard: context.insertion.save_streamed_text_to_clipboard,
             composition_input,
             state: Mutex::new(ActiveTextInsertionState::default()),
@@ -10339,8 +10338,11 @@ impl OpenLessBackend {
         }
 
         let references = self.deps.text_inserter.dictation_references(session_id);
+        let effective_script = context.effective_chinese_script_preference();
         engine_result.polished_text = crate::dictation_references::map_speech(
-            &engine_result.polished_text, &references, |text| crate::streaming_insert::apply_chinese_script_preference(text, context.polish.chinese_script_preference),
+            &engine_result.polished_text,
+            &references,
+            |text| crate::streaming_insert::apply_chinese_script_preference(text, effective_script),
         );
         let correction_rules = &context.correction_rules;
         let streamed_text_is_visible = self

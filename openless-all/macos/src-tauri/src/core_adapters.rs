@@ -2972,11 +2972,10 @@ impl CoreTextInserter for TauriTextInserter {
                         && !crate::dictation_references::active(session_id)
                         && context.uses_llm_polisher()
                         && !context.insertion.composition_input
-                        && openless_core::streaming_insert::streaming_insert_eligible(
+                    && openless_core::streaming_insert::streaming_insert_eligible(
                         context.insertion.streaming,
                         context.polish.translation_active,
-                        context.polish.chinese_script_preference
-                            == openless_core::shared_types::ChineseScriptPreference::Traditional,
+                        context.requires_deferred_chinese_script_conversion(),
                         !context.insertion.allow_streaming,
                     ),
                     || crate::unicode_keystroke::switch_to_ascii(&app_handle),

@@ -816,7 +816,7 @@ impl SelectionApi for SelectionService {
                 inner.set_context(session_id, Arc::clone(&context))?;
                 let (output, polish_ms) = if uses_llm {
                     let polish_started = std::time::Instant::now();
-                    let script_pref = context.polish.chinese_script_preference;
+                    let script_pref = context.effective_chinese_script_preference();
                     let mut output = if context.pipeline_mode == PipelineMode::Multimodal
                         && !crate::provider_rules::omni_uses_text_provider_for_auxiliary(
                             &context.omni.provider_type,

@@ -807,6 +807,24 @@ impl DictationContext {
         (compiled.system, compiled.user)
     }
 
+    pub fn effective_chinese_script_preference(&self) -> ChineseScriptPreference {
+        crate::streaming_insert::effective_chinese_script_preference(
+            self.polish.chinese_script_preference,
+            &self.polish.working_languages,
+            self.polish.translation_active,
+            &self.polish.translation_target_language,
+        )
+    }
+
+    pub fn requires_deferred_chinese_script_conversion(&self) -> bool {
+        crate::streaming_insert::requires_deferred_chinese_script_conversion(
+            self.polish.chinese_script_preference,
+            &self.polish.working_languages,
+            self.polish.translation_active,
+            &self.polish.translation_target_language,
+        )
+    }
+
     pub(crate) fn request_cursor_context(&self) -> Option<String> {
         if self.document_permission.as_ref().is_some_and(|permit| !permit.is_valid()) {
             return None;
