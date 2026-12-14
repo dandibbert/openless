@@ -53,9 +53,9 @@ on:
         required: false
         default: false
       macos_arm_runner:
-        description: Override the configured macOS ARM64 runner with macos-latest or xcode-27
+        description: Override the configured macOS ARM64 runner with macos-latest, macos-15, macos-14, or xcode-27
         type: choice
-        options: [default, macos-latest, xcode-27]
+        options: [default, macos-latest, macos-15, macos-14, xcode-27]
         default: default
       warm_release_cache:
         description: Warm release dependencies for the selected desktop or Android platform without uploading packages
@@ -161,7 +161,7 @@ jobs:
             *) echo "::error::Invalid harmony_channel: $INPUT_HARMONY_CHANNEL"; exit 1 ;;
           esac
           case "$INPUT_MACOS_ARM_RUNNER" in
-            macos-latest|xcode-27) ;;
+            macos-latest|macos-15|macos-14|xcode-27) ;;
             *) echo "::error::Invalid macos_arm_runner: $INPUT_MACOS_ARM_RUNNER"; exit 1 ;;
           esac
           source_sha="$(git rev-parse HEAD)"
