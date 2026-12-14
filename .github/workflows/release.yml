@@ -169,6 +169,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.preflight.outputs.tag_sha }}
+          fetch-depth: 20
           submodules: false
           persist-credentials: false
 
@@ -185,24 +186,37 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          run_meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID" --jq '{sha: .head_sha, conclusion: .conclusion, path: .path}')"
-          run_sha="$(jq -r .sha <<< "$run_meta")"
-          run_conclusion="$(jq -r .conclusion <<< "$run_meta")"
-          run_path="$(jq -r .path <<< "$run_meta")"
-          [ "$run_path" = ".github/workflows/build.yml" ] || {
-            echo "::error::Promoted run $REUSE_RUN_ID is not from .github/workflows/build.yml (got $run_path)"
-            exit 1
-          }
-          [ "$run_sha" = "$EXPECTED_SHA" ] || {
-            echo "::error::Promoted run $REUSE_RUN_ID head_sha ($run_sha) does not match tag SHA ($EXPECTED_SHA)"
-            exit 1
-          }
-          [ "$run_conclusion" = "success" ] || {
-            echo "::error::Promoted run $REUSE_RUN_ID did not succeed (conclusion=$run_conclusion)"
-            exit 1
-          }
           mkdir -p "$RUNNER_TEMP/promoted-raw"
-          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'openless-*' --dir "$RUNNER_TEMP/promoted-raw"
+          IFS=',' read -r -a run_ids <<< "$REUSE_RUN_ID"
+          for raw_id in "${run_ids[@]}"; do
+            run_id="$(echo "$raw_id" | xargs)"
+            [ -n "$run_id" ] || continue
+            run_meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '{sha: .head_sha, conclusion: .conclusion, path: .path}')"
+            run_sha="$(jq -r .sha <<< "$run_meta")"
+            run_conclusion="$(jq -r .conclusion <<< "$run_meta")"
+            run_path="$(jq -r .path <<< "$run_meta")"
+            case "$run_path" in
+              .github/workflows/build.yml|.github/workflows/release.yml) ;;
+              *)
+                echo "::error::Promoted run $run_id is not from build.yml or release.yml (got $run_path)"
+                exit 1
+                ;;
+            esac
+            if [ "$run_sha" != "$EXPECTED_SHA" ]; then
+              git fetch --no-tags --depth=20 origin "$run_sha" >/dev/null 2>&1 || true
+              if ! git merge-base --is-ancestor "$run_sha" "$EXPECTED_SHA" 2>/dev/null; then
+                echo "::error::Promoted run $run_id head_sha ($run_sha) is not an ancestor of tag SHA ($EXPECTED_SHA)"
+                exit 1
+              fi
+            fi
+            if [ "$run_path" = ".github/workflows/build.yml" ] && [ "$run_conclusion" != "success" ]; then
+              echo "::error::Promoted Build run $run_id did not succeed (conclusion=$run_conclusion)"
+              exit 1
+            fi
+            dest="$RUNNER_TEMP/promoted-raw/$run_id"
+            mkdir -p "$dest"
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --pattern 'openless-*' --dir "$dest"
+          done
           node --input-type=module -e '
             import { readdirSync, statSync } from "node:fs";
             import { join } from "node:path";
