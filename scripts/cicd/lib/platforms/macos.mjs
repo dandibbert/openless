@@ -172,9 +172,13 @@ export function buildMacos({
   const signing = setupAppleSigningKeychain(cargoEnv, dryRun);
 
   try {
+    const updaterArch = arch === 'x86_64' || arch === 'x64' ? 'x86_64' : 'aarch64';
+    const hostArch = detectHostArch();
+    const crossTargetTriple = updaterArch !== hostArch ? `${updaterArch}-apple-darwin` : '';
     const buildEnv = {
       ...signing.env,
       INSTALL: install && !isCi(env) ? '1' : '0',
+      OPENLESS_MACOS_TARGET_ARCH: updaterArch,
       ...(distState.reusedPrebuilt ? { OPENLESS_SKIP_BEFORE_BUILD: '1' } : {}),
     };
 
@@ -185,8 +189,9 @@ export function buildMacos({
       title: `Build & package macOS (${arch}, mode=${mode})`,
     });
 
-    const updaterArch = arch === 'x86_64' || arch === 'x64' ? 'x86_64' : 'aarch64';
-    const macBundleDir = join(MACOS_TAURI_ROOT, 'target', 'release', 'bundle', 'macos');
+    const macBundleDir = crossTargetTriple
+      ? join(MACOS_TAURI_ROOT, 'target', crossTargetTriple, 'release', 'bundle', 'macos')
+      : join(MACOS_TAURI_ROOT, 'target', 'release', 'bundle', 'macos');
     const plainTar = join(macBundleDir, 'OpenLess.app.tar.gz');
     const archTar = join(macBundleDir, `OpenLess_${updaterArch}.app.tar.gz`);
     if (!dryRun && existsSync(plainTar)) {

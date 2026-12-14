@@ -12,9 +12,47 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP="src-tauri/target/release/bundle/macos/OpenLess.app"
+case "$(uname -m)" in
+  arm64)
+    HOST_MAC_ARCH="aarch64"
+    ;;
+  x86_64)
+    HOST_MAC_ARCH="x86_64"
+    ;;
+  *)
+    echo "✗ 不支持的 macOS 构建主机架构：$(uname -m)"
+    exit 1
+    ;;
+esac
+REQUESTED_ARCH="${OPENLESS_MACOS_TARGET_ARCH:-${TARGET_ARCH:-$HOST_MAC_ARCH}}"
+case "$REQUESTED_ARCH" in
+  arm64 | aarch64)
+    TARGET_MAC_ARCH="aarch64"
+    MAC_BUNDLE_ARCH="aarch64"
+    TARGET_TRIPLE="aarch64-apple-darwin"
+    ;;
+  x86_64 | x64)
+    TARGET_MAC_ARCH="x86_64"
+    MAC_BUNDLE_ARCH="x64"
+    TARGET_TRIPLE="x86_64-apple-darwin"
+    ;;
+  *)
+    echo "✗ 不支持的 macOS 目标架构：$REQUESTED_ARCH"
+    exit 1
+    ;;
+esac
+if [ "$TARGET_MAC_ARCH" != "$HOST_MAC_ARCH" ]; then
+  BUNDLE_ROOT="src-tauri/target/${TARGET_TRIPLE}/release/bundle"
+  TAURI_BUILD_ARGS=(build --ci --target "$TARGET_TRIPLE")
+  export TAURI_ENV_TARGET_TRIPLE="$TARGET_TRIPLE"
+else
+  BUNDLE_ROOT="src-tauri/target/release/bundle"
+  TAURI_BUILD_ARGS=(build --ci)
+fi
+
+APP="$BUNDLE_ROOT/macos/OpenLess.app"
 INFO="$APP/Contents/Info.plist"
-DMG_DIR="src-tauri/target/release/bundle/dmg"
+DMG_DIR="$BUNDLE_ROOT/dmg"
 INSTALL="${INSTALL:-1}"
 # This convenience installer targets the official /Applications bundle. Personal builds
 # must use Tauri's explicit --config identifier/productName, never this installer.
@@ -36,20 +74,7 @@ echo "▶ Cargo release strip: ${CARGO_PROFILE_RELEASE_STRIP} (macOS only)"
 echo "▶ Rust proc-macro host wrapper: ${RUSTC_WRAPPER}"
 
 # Downloadable model assets are installed separately from the app bundle.
-echo "▶ tauri build"
-TAURI_BUILD_ARGS=(build --ci)
-case "$(uname -m)" in
-  arm64)
-    MAC_BUNDLE_ARCH="aarch64"
-    ;;
-  x86_64)
-    MAC_BUNDLE_ARCH="x64"
-    ;;
-  *)
-    echo "✗ 不支持的 macOS 构建架构：$(uname -m)"
-    exit 1
-    ;;
-esac
+echo "▶ tauri build (host=${HOST_MAC_ARCH}, target=${TARGET_TRIPLE})"
 if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]; then
   TAURI_BUILD_ARGS+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
 fi

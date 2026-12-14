@@ -27,9 +27,12 @@ def settings():
     return app, dmg, style
 
 def conversion_source(args):
-    """Only the expected native ARM64 bundle can be altered by this scoped wrapper."""
+    """Only the expected ARM64 bundle can be altered by this scoped wrapper."""
     app, _, _ = settings()
-    folder = (APP_ROOT / "src-tauri/target/release/bundle/macos").resolve()
+    allowed_folders = {
+        (APP_ROOT / "src-tauri/target/release/bundle/macos").resolve(),
+        (APP_ROOT / "src-tauri/target/aarch64-apple-darwin/release/bundle/macos").resolve(),
+    }
     expected_name = f'{app["productName"]}_{app["version"]}_aarch64.dmg'
     if len(args) < 2 or args[0] != "convert":
         raise ValueError("Expected a Tauri DMG conversion")
@@ -41,8 +44,9 @@ def conversion_source(args):
     source = Path(args[1]).resolve()
     if (
         image_format != "UDZO"
-        or output != folder / expected_name
-        or source.parent != folder
+        or output.parent not in allowed_folders
+        or output.name != expected_name
+        or source.parent != output.parent
         or not re.fullmatch(r"rw\.\d+\." + re.escape(expected_name), source.name)
         or not source.is_file()
     ):
