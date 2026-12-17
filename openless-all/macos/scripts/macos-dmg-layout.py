@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from ds_store import DSStore
 from mac_alias import Alias
@@ -73,7 +74,19 @@ def mounted(image, writable=False):
         yield mountpoint
     finally:
         if device or os.path.ismount(mountpoint):
-            subprocess.run([HDIUTIL, "detach", device or str(mountpoint)], check=True, stdout=subprocess.PIPE)
+            target = device or str(mountpoint)
+            last_result = None
+            for attempt in range(6):
+                cmd = [HDIUTIL, "detach", target]
+                if attempt >= 4:
+                    cmd.insert(2, "-force")
+                last_result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if last_result.returncode == 0 or not os.path.ismount(mountpoint):
+                    break
+                time.sleep(2 * (attempt + 1))
+            else:
+                if last_result is not None:
+                    last_result.check_returncode()
         mountpoint.rmdir()
 
 def ensure_targets(volume, app_name):
