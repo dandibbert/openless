@@ -6123,7 +6123,7 @@ dependencies = [
 
 [[package]]
 name = "openless-linux-desktop"
-version = "2.0.5-Beta.5"
+version = "2.0.5-Beta.6"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -6207,7 +6207,7 @@ dependencies = [
 
 [[package]]
 name = "openless-ui"
-version = "2.0.5-Beta.5"
+version = "2.0.5-Beta.6"
 dependencies = [
  "accesskit",
  "accesskit_macos",
