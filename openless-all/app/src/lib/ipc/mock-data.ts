@@ -143,6 +143,8 @@ export let mockSettings: UserPreferences = {
   sherpaOnnxLanguageHint: '',
   sherpaOnnxKeepLoadedSecs: 300,
   localAsrFallbackEnabled: false,
+  asrFailoverChannels: [],
+  llmFailoverChannels: [],
   historyRetentionDays: 7,
   polishContextWindowMinutes: 5,
   polishSkipMaxChars: 0,

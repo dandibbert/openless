@@ -24,7 +24,11 @@ const repositoryReferences = [
   'openless-all/app/src-tauri/src/update_source.rs',
   'openless-all/app/src-tauri/src/update_source/android.rs',
   'openless-all/app/src-tauri/tauri.conf.json',
-  'openless-all/app/src/components/AutoUpdate.tsx',
+  'openless-all/desktop/src/update_source.rs',
+  'openless-all/desktop/src/updates.rs',
+  'openless-all/desktop/ui/src/updates.rs',
+  'openless-all/desktop/ui/src/settings/about.rs',
+  'openless-all/desktop/ui/src/settings/mod.rs',
   'openless-all/app/src/features/settings/shell/SettingsModal.tsx',
   'openless-all/app/src/features/settings/sections/AboutSection.tsx',
 ];
@@ -51,9 +55,9 @@ assert(
 for (const relativePath of [
   'openless-all/app/src-tauri/src/update_source.rs',
   'openless-all/app/src-tauri/src/update_source/android.rs',
-  'openless-all/macos/src-tauri/src/update_source.rs',
-  'openless-all/windows/src-tauri/src/update_source.rs',
-  'openless-all/app/crates/openless-tauri-shared/src/update_source/artifact_fallback.rs',
+  'openless-all/desktop/src/update_source.rs',
+  'openless-all/desktop/src/updates.rs',
+  'openless-all/app/crates/openless-desktop-host/src/update_source/artifact_fallback.rs',
 ]) {
   const updateSource = await readFile(join(repoRoot, relativePath), 'utf8');
   assert(updateSource.includes(currentRepo), `${relativePath} must use the current fork`);
@@ -66,11 +70,14 @@ for (const relativePath of [
     `${relativePath} must not allowlist the upstream CDN`,
   );
 }
-for (const host of ['macos', 'windows']) {
-  const config = JSON.parse(await readFile(join(repoRoot, `openless-all/${host}/src-tauri/tauri.conf.json`), 'utf8'));
-  assert.equal(config.plugins.updater.pubkey, tauriConfig.plugins.updater.pubkey, `${host} fork signing key changed`);
-  assert.deepEqual(config.plugins.updater.endpoints, updaterEndpoints, `${host} updater endpoint changed`);
-}
+const desktopPubkey = (
+  await readFile(join(repoRoot, 'openless-all/desktop/updater.pub'), 'utf8')
+).trim();
+assert.equal(
+  desktopPubkey,
+  tauriConfig.plugins.updater.pubkey,
+  'GPUI desktop updater.pub fork signing key changed',
+);
 for (const endpoint of updaterEndpoints) {
   assert(
     endpoint.includes(currentRepo) && endpoint.includes('/releases/latest/download/'),
