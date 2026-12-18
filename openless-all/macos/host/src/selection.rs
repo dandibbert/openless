@@ -535,6 +535,21 @@ fn activate_app_by_pid_with_window(pid: i32, window: Option<&macos_ax::FocusedEl
     macos_ax::raise_app_and_window(pid, window);
 }
 
+pub(crate) fn reactivate_app_pid(pid: i32) -> bool {
+    let self_pid = std::process::id() as i32;
+    if pid == self_pid || current_front_app_pid() == Some(pid) {
+        return true;
+    }
+    for _attempt in 0..8 {
+        activate_app_by_pid_with_window(pid, None);
+        std::thread::sleep(Duration::from_millis(60));
+        if current_front_app_pid() == Some(pid) {
+            return true;
+        }
+    }
+    false
+}
+
 #[allow(dead_code)]
 pub(crate) fn capture_explicit_qa_selection() -> Option<openless_core::SelectionCapture> {
     if current_front_app_pid().is_none_or(|pid| pid as u32 == std::process::id()) {

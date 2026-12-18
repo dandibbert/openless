@@ -129,6 +129,14 @@ pub struct Desktop {
     pub messages: async_channel::Sender<HostMessage>,
 }
 
+pub struct TermReplaceReviewRequest {
+    pub session_id: openless_core::SessionId,
+    pub text: String,
+    pub raw_text: String,
+    pub polished: bool,
+    pub reply: tokio::sync::oneshot::Sender<Option<String>>,
+}
+
 pub enum HostMessage {
     Window(openless_core::ports::WindowRequest),
     OnMain(Box<dyn FnOnce() + Send>),
@@ -143,6 +151,8 @@ pub enum HostMessage {
     StyleMenu(openless_capsule::style_menu::Event),
     SelectionEdge(openless_core::SelectionVoiceHotkeyEdge),
     SelectionNotice(openless_core::CapsuleState, SharedString),
+    TermReplaceReview(TermReplaceReviewRequest),
+    CancelTermReplaceReview(openless_core::SessionId),
     Action(HostAction),
     UsageChanged,
     Event(Box<BackendEvent>),
@@ -599,6 +609,12 @@ fn awake(desktop: Arc<Desktop>, mut main: Option<WindowHandle<Root>>, cx: &mut A
                     HostMessage::SelectionEdge(edge) => s.selection_edge(edge, cx),
                     HostMessage::SelectionNotice(phase, text) => {
                         s.selection_notice_with_phase(phase, text, cx)
+                    }
+                    HostMessage::TermReplaceReview(request) => {
+                        s.open_term_replace_review(request, cx)
+                    }
+                    HostMessage::CancelTermReplaceReview(id) => {
+                        s.cancel_term_replace_review(id, cx)
                     }
                     HostMessage::RecordingControl(id, cancel) => s.control_recording(id, cancel),
                     HostMessage::RecordingEscape(id) => {

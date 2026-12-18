@@ -7,6 +7,7 @@ pub(crate) mod platform;
 mod rail;
 mod regions;
 mod selection;
+mod term_replace;
 mod transition;
 pub(crate) use platform::{reduced_motion, transitions_disabled};
 
@@ -47,6 +48,7 @@ fn theme(prefs: &UserPreferences) -> ThemeMode {
 pub struct Overlay {
     cards: cards::Cards,
     selection: Option<selection::Preview>,
+    term_replace: Option<term_replace::Review>,
     selection_request: u64,
     pub(crate) selection_inflight: u32,
     selection_pending: Option<SessionId>,
@@ -954,6 +956,9 @@ impl Workspace {
             Event::BackendStopping => {
                 if let Some(preview) = self.overlay.selection.take() {
                     preview.dismiss(cx);
+                }
+                if let Some(review) = self.overlay.term_replace.take() {
+                    review.dismiss(cx);
                 }
                 self.overlay.close(cx);
             }

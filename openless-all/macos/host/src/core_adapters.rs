@@ -292,6 +292,7 @@ pub(crate) struct NativeTextInserter {
     backend: BackendSlot,
     insertion_target: Option<crate::selection::SelectionInsertionTarget>,
     frozen_params: Option<FrozenNativeInsertionParams>,
+    last_pre_review_pid: Arc<Mutex<Option<i32>>>,
 
     live_capture: Option<MacLiveCapture>,
 }
@@ -408,6 +409,7 @@ impl NativeTextInserter {
             insertion_target: None,
             references: None,
             frozen_params: None,
+            last_pre_review_pid: Arc::new(Mutex::new(None)),
 
             live_capture: None,
         }
@@ -740,6 +742,74 @@ impl CoreTextInserter for NativeTextInserter {
         self.capture_bound_target(Some(session_id), Some(preferences))
     }
 
+    fn review_before_insert(
+        &self,
+        session_id: SessionId,
+        text: String,
+        raw_text: String,
+        polished: bool,
+    ) -> BoxFuture<'static, Result<Option<String>, BackendError>> {
+        let app = self.app.lock().clone();
+        let last_pre_review_pid = Arc::clone(&self.last_pre_review_pid);
+        Box::pin(async move {
+            let Some(app) = app else {
+                return Ok(Some(text));
+            };
+            let pre_review_pid = crate::selection::current_front_app_pid();
+            *last_pre_review_pid.lock() = pre_review_pid;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            app.messages
+                .send(openless_ui::HostMessage::TermReplaceReview(
+                    openless_ui::TermReplaceReviewRequest {
+                        session_id,
+                        text,
+                        raw_text,
+                        polished,
+                        reply: tx,
+                    },
+                ))
+                .await
+                .map_err(|_| {
+                    BackendError::new(
+                        BackendErrorCode::Platform,
+                        "Term replacement review window host is unavailable",
+                    )
+                })?;
+            match rx.await {
+                Ok(Some(final_text)) => Ok(Some(final_text)),
+                Ok(None) | Err(_) => {
+                    let pid = last_pre_review_pid.lock().take().or(pre_review_pid);
+                    if let Some(pid) = pid {
+                        let _ = runtime::spawn_blocking(move || {
+                            let _ = crate::selection::reactivate_app_pid(pid);
+                        })
+                        .await;
+                    }
+                    Ok(None)
+                }
+            }
+        })
+    }
+
+    fn cancel_review_before_insert(&self, session_id: SessionId) -> BoxFuture<'static, ()> {
+        let app = self.app.lock().clone();
+        let last_pre_review_pid = Arc::clone(&self.last_pre_review_pid);
+        Box::pin(async move {
+            if let Some(app) = app {
+                let _ = app
+                    .messages
+                    .send(openless_ui::HostMessage::CancelTermReplaceReview(session_id))
+                    .await;
+            }
+            if let Some(pid) = last_pre_review_pid.lock().take() {
+                let _ = runtime::spawn_blocking(move || {
+                    let _ = crate::selection::reactivate_app_pid(pid);
+                })
+                .await;
+            }
+        })
+    }
+
     fn begin(
         &self,
         session_id: SessionId,
@@ -750,6 +820,7 @@ impl CoreTextInserter for NativeTextInserter {
         let insertion_target = self.insertion_target.clone();
         let references = self.references.clone();
         let frozen_params = self.native_params(&context);
+        let last_pre_review_pid = Arc::clone(&self.last_pre_review_pid);
 
         let live_capture = self.live_capture.clone();
 
@@ -831,6 +902,7 @@ impl CoreTextInserter for NativeTextInserter {
                 context,
                 insertion_target,
                 frozen_params,
+                last_pre_review_pid,
                 finished: Arc::new(AtomicBool::new(false)),
                 app: app_handle,
 
@@ -862,6 +934,7 @@ struct NativeTextInsertionSession {
     context: Arc<DictationContext>,
     insertion_target: crate::selection::SelectionInsertionTarget,
     frozen_params: FrozenNativeInsertionParams,
+    last_pre_review_pid: Arc<Mutex<Option<i32>>>,
     finished: Arc<AtomicBool>,
 
     app: AppHandle,
@@ -977,6 +1050,25 @@ impl NativeTextInsertionSession {
                 .map_err(|error| {
                     BackendError::new(BackendErrorCode::Internal, error.to_string())
                 })?;
+            }
+        }
+
+        if self.context.insertion.review_before_insert {
+            let pre_review_pid = self.last_pre_review_pid.lock().take();
+            if self.frozen_params.insert_at_current_cursor {
+                if let Some(pid) = pre_review_pid {
+                    let _ = runtime::spawn_blocking(move || {
+                        let _ = crate::selection::reactivate_app_pid(pid);
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                    })
+                    .await;
+                }
+            } else {
+                if let Err(error) = self.restore_insertion_target() {
+                    log::warn!("[core-adapter] copying transcript to clipboard: {error}");
+                    return self.copy_fallback(text).await;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
             }
         }
 

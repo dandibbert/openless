@@ -14,4 +14,12 @@ assert.match(
 );
 const macCoreAdapters = await read('../../macos/host/src/core_adapters.rs');
 assert.match(macCoreAdapters, /context\.requires_deferred_chinese_script_conversion\(\)/);
-console.log('fork GPUI native cue, history archive leases and macOS script conversion contract passed');
+assert.match(macCoreAdapters, /fn review_before_insert\(/);
+assert.match(desktopShortcuts, /hold_dispatches_concurrently/);
+const desktopGeneralSettings = await read('../../desktop/ui/src/settings/general.rs');
+assert.match(desktopGeneralSettings, /"\/reviewBeforeInsert"/);
+const desktopTermReplace = await read('../../desktop/ui/src/capsule/term_replace.rs');
+assert.match(desktopTermReplace, /fn open_term_replace_review\(/);
+console.log(
+  'fork GPUI native cue, history archive leases, macOS script conversion, Hold dispatch and pre-insertion term replacement contract passed',
+);

@@ -504,6 +504,21 @@ impl Workspace {
                     cx,
                 ))
             })
+            .when(
+                self.desktop
+                    .core
+                    .platform_profile()
+                    .supports_review_before_insert,
+                |d| {
+                    d.child(self.switch_row(
+                        "/reviewBeforeInsert",
+                        "settings.recording.reviewBeforeInsertLabel",
+                        "settings.recording.reviewBeforeInsertDesc",
+                        v.review_before_insert,
+                        cx,
+                    ))
+                },
+            )
             .child(self.switch_row(
                 "/streamingInsert",
                 "settings.advanced.streamingInsertLabel",
