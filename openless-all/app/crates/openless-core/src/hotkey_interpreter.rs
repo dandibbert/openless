@@ -687,4 +687,69 @@ mod tests {
             HotkeyIntent::Start { press_id: 13 }
         );
     }
+
+    #[test]
+    fn hold_modifier_double_short_tap_never_starts() {
+        let start = Instant::now();
+        let mut interpreter = HotkeyInterpreter::default();
+
+        // First short tap (< 150ms): release arrives during modifier arbitration grace.
+        assert_eq!(
+            interpreter.press(1, start, HotkeyMode::Hold, DictationPhase::Idle, true),
+            HotkeyIntent::WaitForModifierGrace { press_id: 1 }
+        );
+        assert_eq!(
+            interpreter.release(
+                1,
+                start + Duration::from_millis(50),
+                HotkeyMode::Hold,
+                DictationPhase::Idle,
+            ),
+            HotkeyIntent::Noop
+        );
+        // Second short tap released before the first grace finishes (release overtakes press).
+        assert_eq!(
+            interpreter.release(
+                2,
+                start + Duration::from_millis(120),
+                HotkeyMode::Hold,
+                DictationPhase::Idle,
+            ),
+            HotkeyIntent::Noop
+        );
+        assert_eq!(
+            interpreter.after_modifier_grace(1, DictationPhase::Idle),
+            HotkeyIntent::Noop
+        );
+        assert_eq!(
+            interpreter.press(
+                2,
+                start + Duration::from_millis(90),
+                HotkeyMode::Hold,
+                DictationPhase::Idle,
+                true,
+            ),
+            HotkeyIntent::Noop
+        );
+
+        // Third short tap after debounce window still cancels during grace.
+        let third_at = start + Duration::from_millis(350);
+        assert_eq!(
+            interpreter.press(3, third_at, HotkeyMode::Hold, DictationPhase::Idle, true),
+            HotkeyIntent::WaitForModifierGrace { press_id: 3 }
+        );
+        assert_eq!(
+            interpreter.release(
+                3,
+                third_at + Duration::from_millis(60),
+                HotkeyMode::Hold,
+                DictationPhase::Idle,
+            ),
+            HotkeyIntent::Noop
+        );
+        assert_eq!(
+            interpreter.after_modifier_grace(3, DictationPhase::Idle),
+            HotkeyIntent::Noop
+        );
+    }
 }

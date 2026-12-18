@@ -134,6 +134,7 @@ mod tests {
 
 pub trait HotkeyAdapter: Send + Sync {
     fn kind(&self) -> HotkeyAdapterKind;
+    #[allow(dead_code)]
     fn update_binding(&self, binding: HotkeyBinding);
     fn update_modifier_shortcuts(
         &self,
@@ -187,6 +188,7 @@ impl HotkeyMonitor {
         })
     }
 
+    #[allow(dead_code)]
     pub fn update_binding(&self, binding: HotkeyBinding) {
         self.adapter.update_binding(binding);
     }
@@ -229,6 +231,7 @@ impl HotkeyMonitor {
         self.adapter.set_recording_active(active);
     }
 
+    #[allow(dead_code)]
     pub fn capability() -> HotkeyCapability {
         HotkeyCapability::for_profile(&crate::build_identity::platform_profile())
     }
@@ -348,6 +351,7 @@ where
     }
 }
 
+#[allow(dead_code)]
 fn update_shared_binding(shared: &Shared, binding: HotkeyBinding) {
     {
         let mut current = shared.binding.write();
@@ -755,6 +759,7 @@ pub(crate) mod platform {
                 openless_core::dictation_references::invalidate_input_monitor();
                 crate::host_document::macos::record_learning_key(-1, 0, false);
                 crate::capsule_style_menu::invalidate();
+                release_held_trigger_on_tap_disabled(ctx, std::time::Instant::now());
                 reset_shared_held_state(&ctx.shared);
                 crate::mouse_dictation::release();
                 if let Some(tap) = *ctx.handles.tap.lock().unwrap() {
@@ -1029,6 +1034,33 @@ pub(crate) mod platform {
         handle_dictation_trigger_flags_changed(ctx, keycode, flags, std::time::Instant::now());
     }
 
+    fn release_held_trigger_on_tap_disabled(ctx: &CallbackContext, now: std::time::Instant) {
+        if !ctx.shared.trigger_held.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let press_id = ctx.shared.trigger_press_id.swap(0, Ordering::SeqCst);
+        let combined = press_id != 0
+            && ctx.shared.trigger_companion_seen.swap(0, Ordering::SeqCst) == press_id;
+        ctx.fn_pressed_at.lock().take();
+        let (trigger, mode) = {
+            let binding = ctx.shared.binding.read();
+            (binding.trigger, binding.mode)
+        };
+        if press_id != 0 && !fn_uses_tap_only_semantics(trigger, mode) {
+            log::warn!(
+                "[hotkey] 事件监听被系统重置，补发触发键松开事件 press_id={press_id}"
+            );
+            send_or_log(
+                &ctx.tx,
+                HotkeyEvent::Released {
+                    at: now,
+                    press_id,
+                    combined,
+                },
+            );
+        }
+    }
+
     fn fn_uses_tap_only_semantics(trigger: HotkeyTrigger, mode: HotkeyMode) -> bool {
         trigger == HotkeyTrigger::Fn && matches!(mode, HotkeyMode::Auto | HotkeyMode::Toggle)
     }
@@ -1047,11 +1079,21 @@ pub(crate) mod platform {
             return;
         }
 
-        let is_active = (flags & trigger_to_flag_mask(trigger)) != 0;
+        let trigger_mask = trigger_to_flag_mask(trigger);
+        let is_active = (flags & trigger_mask) != 0;
         let was_held = ctx.shared.trigger_held.load(Ordering::SeqCst);
         let tap_only_fn = fn_uses_tap_only_semantics(trigger, mode);
 
         if is_active && !was_held {
+            let other_modifier_mask = (FLAG_MASK_SHIFT
+                | FLAG_MASK_CONTROL
+                | FLAG_MASK_ALTERNATE
+                | FLAG_MASK_COMMAND
+                | FLAG_MASK_SECONDARY_FN)
+                & !trigger_mask;
+            if (flags & other_modifier_mask) != 0 {
+                return;
+            }
             ctx.shared.trigger_held.store(true, Ordering::SeqCst);
             let press_id = super::next_press_id();
             ctx.shared
@@ -2043,6 +2085,65 @@ pub(crate) mod platform {
                 pressed_at + std::time::Duration::from_secs(1),
             );
             assert_eq!(edge_names(drain(&rx)), vec!["released"]);
+        }
+
+        #[test]
+        fn mac_fn_hold_ignores_press_when_other_modifier_is_already_held() {
+            let _monitor_guard = crate::side_aware_combo::TEST_MONITOR_LOCK.blocking_lock();
+            let shared = shared(HotkeyTrigger::Fn);
+            shared.binding.write().mode = HotkeyMode::Hold;
+            let (ctx, rx) = callback_context(Arc::clone(&shared));
+            let now = std::time::Instant::now();
+
+            for extra in [
+                FLAG_MASK_COMMAND,
+                FLAG_MASK_CONTROL,
+                FLAG_MASK_ALTERNATE,
+                FLAG_MASK_SHIFT,
+            ] {
+                handle_dictation_trigger_flags_changed(
+                    &ctx,
+                    trigger_to_keycode(HotkeyTrigger::Fn),
+                    FLAG_MASK_SECONDARY_FN | extra,
+                    now,
+                );
+                assert!(!shared.trigger_held.load(Ordering::SeqCst));
+                assert!(drain(&rx).is_empty());
+            }
+        }
+
+        #[test]
+        fn mac_tap_disabled_releases_active_hold_trigger() {
+            let _monitor_guard = crate::side_aware_combo::TEST_MONITOR_LOCK.blocking_lock();
+            let shared = shared(HotkeyTrigger::Fn);
+            shared.binding.write().mode = HotkeyMode::Hold;
+            let (ctx, rx) = callback_context(Arc::clone(&shared));
+            let pressed_at = std::time::Instant::now();
+
+            handle_dictation_trigger_flags_changed(
+                &ctx,
+                trigger_to_keycode(HotkeyTrigger::Fn),
+                FLAG_MASK_SECONDARY_FN,
+                pressed_at,
+            );
+            let press_id = match rx.try_recv().unwrap() {
+                HotkeyEvent::Pressed { press_id, .. } => press_id,
+                other => panic!("expected Pressed, got {other:?}"),
+            };
+
+            release_held_trigger_on_tap_disabled(
+                &ctx,
+                pressed_at + std::time::Duration::from_millis(80),
+            );
+            assert!(!shared.trigger_held.load(Ordering::SeqCst));
+            assert!(matches!(
+                rx.try_recv().unwrap(),
+                HotkeyEvent::Released {
+                    press_id: released_id,
+                    combined: false,
+                    ..
+                } if released_id == press_id
+            ));
         }
     }
 }

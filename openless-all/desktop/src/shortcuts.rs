@@ -123,6 +123,12 @@ fn relay<T: Send + 'static>(
     Ok(())
 }
 
+fn hold_dispatches_concurrently(core: &OpenLessBackend) -> bool {
+    let prefs = core.get_preferences();
+    matches!(prefs.hotkey.mode, openless_core::HotkeyMode::Hold)
+        && !(prefs.voice_activation_enabled && prefs.voice_activation_hotkey_linked)
+}
+
 async fn dispatch(
     core: Arc<OpenLessBackend>,
     edge: Edge,
@@ -297,7 +303,7 @@ impl Platform {
         };
         let modifier = legacy_modifier_trigger(&target.dictation);
         let binding = HotkeyBinding {
-            trigger: modifier.clone().unwrap_or(HotkeyTrigger::Custom),
+            trigger: modifier.unwrap_or(HotkeyTrigger::Custom),
             mode: target.dictation_mode,
             keys: None,
         };
@@ -318,7 +324,7 @@ impl Platform {
         let mut status = HotkeyStatus::for_profile(core.platform_profile());
         match result {
             Ok(monitor) => {
-                monitor.update_modifier_shortcuts(None, selection.clone(), translation.clone());
+                monitor.update_modifier_shortcuts(None, selection, translation);
                 monitor.set_recording_active(self.capturing.load(Ordering::Acquire));
                 if shift
                     && !matches!(
@@ -331,10 +337,10 @@ impl Platform {
                         active_context(&weak, true)
                     }));
                 }
-                if let Some(key) = skip.clone() {
+                if let Some(key) = skip {
                     let weak = Arc::downgrade(&core);
                     monitor.set_skip_auto_style_source(Arc::new(move || {
-                        Some((active_context(&weak, false)?, key.clone()))
+                        Some((active_context(&weak, false)?, key))
                     }));
                 }
                 status.adapter = monitor.kind();
@@ -360,11 +366,18 @@ impl Platform {
             }
             let Some(core) = weak.upgrade() else { return };
             match event {
-                HotkeyEvent::Pressed { press_id, at } => runtime::handle().block_on(dispatch(
-                    core,
-                    Edge::Pressed { press_id, at },
-                    activation.clone(),
-                )),
+                HotkeyEvent::Pressed { press_id, at } => {
+                    let future = dispatch(
+                        core.clone(),
+                        Edge::Pressed { press_id, at },
+                        activation.clone(),
+                    );
+                    if hold_dispatches_concurrently(&core) {
+                        runtime::spawn(future);
+                    } else {
+                        runtime::handle().block_on(future);
+                    }
+                }
                 HotkeyEvent::Released {
                     press_id,
                     at,
@@ -373,11 +386,16 @@ impl Platform {
                     if combined {
                         core.accept_voice_activation_hotkey_edge(Edge::Combined { press_id, at });
                     }
-                    runtime::handle().block_on(dispatch(
-                        core,
+                    let future = dispatch(
+                        core.clone(),
                         Edge::Released { press_id, at },
                         activation.clone(),
-                    ));
+                    );
+                    if hold_dispatches_concurrently(&core) {
+                        runtime::spawn(future);
+                    } else {
+                        runtime::handle().block_on(future);
+                    }
                 }
                 HotkeyEvent::TranslationShiftTapped(c) => report(
                     &core,
@@ -837,9 +855,6 @@ impl openless_ui::Platform for Platform {
     }
     fn monitor(&self, preview: openless_ui::MicrophonePreview) -> anyhow::Result<()> {
         crate::desktop_host::monitor(&self.host, preview)
-    }
-    fn bundle_id(&self) -> Option<&'static str> {
-        Some(crate::build_identity::BUNDLE_ID)
     }
     fn preview_cue(&self) {
         openless_desktop_host::native_audio_cue::play_start();
