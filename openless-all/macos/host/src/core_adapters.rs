@@ -801,7 +801,8 @@ impl CoreTextInserter for NativeTextInserter {
                     .send(openless_ui::HostMessage::CancelTermReplaceReview(session_id))
                     .await;
             }
-            if let Some(pid) = last_pre_review_pid.lock().take() {
+            let pid = last_pre_review_pid.lock().take();
+            if let Some(pid) = pid {
                 let _ = runtime::spawn_blocking(move || {
                     let _ = crate::selection::reactivate_app_pid(pid);
                 })
