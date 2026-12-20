@@ -26,7 +26,7 @@ const review = applePanel.split('void ol_review_pin')[1].split('void ol_panel_pr
 assert.match(review, /window.level = NSFloatingWindowLevel/);
 assert.match(review, /window.hidesOnDeactivate = NO/);
 assert.match(review, /NSWindowCollectionBehaviorCanJoinAllSpaces/);
-assert.match(macCoreAdapters, /context\.insertion\.streaming\s*&& !std::iter::once\(&context\.asr\)[^]*?doubao_ime::MODEL[^]*?switch_to_ascii/);
+assert.match(macCoreAdapters, /context\.insertion\.streaming\s*&& !std::iter::once\(&context\.asr\)[^]*?doubao_ime::ID[^]*?switch_to_ascii/);
 console.log(
   'fork GPUI native cue, history archive leases, macOS script conversion, Hold dispatch and pre-insertion term replacement contract passed',
 );

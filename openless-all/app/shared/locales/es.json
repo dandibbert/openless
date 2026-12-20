@@ -1985,6 +1985,7 @@
       "localEngineNoCredentials": "Los motores locales no necesitan una clave API ni una dirección.",
       "localModelLabel": "Modelo local",
       "localModelEmpty": "Todavía no se ha descargado ningún modelo local",
+      "doubaoImeNote": "Servicio no oficial. El audio se envía a Doubao. No requiere clave API.",
       "appleSpeechLocalNote": "Apple Speech usa el motor integrado del sistema; no es necesario elegir un modelo.",
       "localEngineNote": "Puedes elegir los modelos descargados en la lista de arriba. Descarga y administra otros desde Modelos locales.",
       "localTag": "Local",
@@ -2096,6 +2097,7 @@
         "omniDashscopeRealtimeLegacy": "DashScope Realtime (Qwen3 anterior)",
         "omniGemini": "Google Gemini",
         "omniDashscope": "Alibaba DashScope Omni",
+        "asrDoubaoIme": "Doubao IME (Beta)",
         "asrSoniox": "ASR en tiempo real de Soniox",
         "asrAssemblyAi": "ASR en tiempo real de AssemblyAI",
         "asrOmni": "Multimodal (respaldo Omni)"

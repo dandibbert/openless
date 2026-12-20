@@ -58,6 +58,8 @@ const GEMINI_PROVIDER_ID: &str = "gemini";
 
 const ASR_PROVIDER_TYPES: &[(&str, &str)] = &[
     ("volcengine", "asrVolcengine"),
+    #[cfg(target_os = "macos")]
+    ("doubao-ime", "asrDoubaoIme"),
     (SONIOX_PROVIDER_ID, "asrSoniox"),
     (ASSEMBLYAI_PROVIDER_ID, "asrAssemblyAi"),
     ("elevenlabs", "asrElevenLabs"),
@@ -272,6 +274,12 @@ fn provider_descriptor_with_label(
     let provider_type = ProviderType::new(provider_type).ok()?;
     let id = provider_type.as_str().to_string();
     let (default_endpoint, default_model, auth_requirement, validation_probe) = match kind {
+        ProviderKind::Asr if id == "doubao-ime" => (
+            None,
+            None,
+            AuthRequirement::None,
+            ValidationProbe::AsrSilenceAllowsNoFinal,
+        ),
         ProviderKind::Asr if id == "apple-speech" => (
             None,
             None,
@@ -447,6 +455,7 @@ const DASHSCOPE_ASYNC_DEFAULT_ENDPOINT: &str =
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveAsrProviderKind {
+    DoubaoIme,
     Bailian,
     Soniox,
     AssemblyAi,
@@ -855,6 +864,7 @@ pub fn active_asr_provider_kind(id: &str) -> ActiveAsrProviderKind {
         BAILIAN_PROVIDER_ID => ActiveAsrProviderKind::Bailian,
         ASSEMBLYAI_PROVIDER_ID => ActiveAsrProviderKind::AssemblyAi,
         SONIOX_PROVIDER_ID => ActiveAsrProviderKind::Soniox,
+        "doubao-ime" => ActiveAsrProviderKind::DoubaoIme,
         QWEN3_REALTIME_PROVIDER_ID => ActiveAsrProviderKind::Qwen3Realtime,
         STEPFUN_REALTIME_PROVIDER_ID => ActiveAsrProviderKind::StepfunRealtime,
         MIMO_PROVIDER_ID | crate::asr::mimo::ORCAROUTER_PROVIDER_ID => ActiveAsrProviderKind::Mimo,

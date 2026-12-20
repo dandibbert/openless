@@ -47,6 +47,8 @@ use crate::types::SessionId;
 
 pub const SHARED_CLOUD_ASR_PROVIDER_TYPES: &[&str] = &[
     "volcengine",
+    #[cfg(target_os = "macos")]
+    "doubao-ime",
     "soniox",
     "assemblyai",
     "elevenlabs",
@@ -296,6 +298,7 @@ impl OmniBatchAsr {
 
 #[derive(Clone)]
 enum CloudTranscriptionSessionKind {
+    DoubaoIme(Arc<crate::asr::doubao_ime::Session>),
     Volcengine(Arc<VolcengineStreamingASR>),
     Whisper(Arc<WhisperBatchASR>),
     Mimo(Arc<MimoBatchASR>),
@@ -426,6 +429,7 @@ impl AudioConsumer for CloudTranscriptionSession {
             .fetch_add(pcm.len() as u64, Ordering::Relaxed);
         match &self.kind {
             CloudTranscriptionSessionKind::Volcengine(provider) => provider.consume_pcm_chunk(pcm),
+            CloudTranscriptionSessionKind::DoubaoIme(provider) => provider.consume_pcm_chunk(pcm),
             CloudTranscriptionSessionKind::Whisper(provider) => provider.consume_pcm_chunk(pcm),
             CloudTranscriptionSessionKind::Mimo(provider) => provider.consume_pcm_chunk(pcm),
             CloudTranscriptionSessionKind::DashScope(provider) => provider.consume_pcm_chunk(pcm),
@@ -473,6 +477,7 @@ impl TranscriptionSession for CloudTranscriptionSession {
         }
         let kind = self.kind.clone();
         let task_spawner = Arc::clone(&self.task_spawner);
+        let duration_ms = crate::long_recording::duration_ms(self.pcm_bytes.load(Ordering::Acquire));
         let long_recording =
             crate::long_recording::duration_ms(self.pcm_bytes.load(Ordering::Acquire))
                 > crate::long_recording::THRESHOLD_MS;
@@ -490,6 +495,13 @@ impl TranscriptionSession for CloudTranscriptionSession {
                         provider.await_final_result(),
                     )
                     .await?
+                }
+                CloudTranscriptionSessionKind::DoubaoIme(provider) => {
+                    let text = timeout_transcription(
+                        crate::provider_rules::whisper_transcribe_timeout(duration_ms as f64 / 1000.0),
+                        provider.finish(),
+                    ).await?;
+                    crate::asr::RawTranscript { text, duration_ms }
                 }
                 CloudTranscriptionSessionKind::Whisper(provider) => {
                     let timeout = crate::provider_rules::whisper_transcribe_timeout(
@@ -633,6 +645,7 @@ impl TranscriptionSession for CloudTranscriptionSession {
         }
         match &self.kind {
             CloudTranscriptionSessionKind::Volcengine(provider) => provider.cancel(),
+            CloudTranscriptionSessionKind::DoubaoIme(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::Whisper(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::Mimo(provider) => provider.cancel(),
             CloudTranscriptionSessionKind::DashScope(provider) => provider.cancel(),
@@ -892,6 +905,7 @@ fn validate_cloud_transcription_preparation(
         | ActiveAsrProviderKind::Gemini => {
             require_configured(&preparation.api_key, "ASR API key")?;
         }
+        ActiveAsrProviderKind::DoubaoIme => {}
         ActiveAsrProviderKind::WhisperCompatible => {
             if crate::provider_rules::api_key_required(
                 crate::ProviderKind::Asr,
@@ -974,6 +988,11 @@ async fn build_cloud_transcription_session(
     let endpoint = preparation.endpoint.clone();
     let context = &preparation.context;
     let (kind, label_model) = match preparation.kind {
+        ActiveAsrProviderKind::DoubaoIme => {
+            let session = crate::asr::doubao_ime::Session::start(task_spawner.as_ref(), partials)
+                .map_err(map_asr_error)?;
+            (CloudTranscriptionSessionKind::DoubaoIme(Arc::new(session)), Some("doubao-ime".into()))
+        }
         ActiveAsrProviderKind::AssemblyAi => {
             let credentials = AssemblyAiCredentials {
                 api_key,

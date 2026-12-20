@@ -1985,6 +1985,7 @@
       "localEngineNoCredentials": "本地引擎无需 API Key 与地址。",
       "localModelLabel": "本地模型",
       "localModelEmpty": "尚未下载本地模型",
+      "doubaoImeNote": "非官方接入，音频将发送至豆包进行识别。无需密钥，不切换系统输入法。",
       "appleSpeechLocalNote": "Apple 语音识别使用系统内置引擎，无需选择模型。",
       "localEngineNote": "已下载的本地模型在上方下拉里直接选择；更多模型在「本地模型」看板下载与管理。",
       "localTag": "本地",
@@ -2096,6 +2097,7 @@
         "omniDashscopeRealtimeLegacy": "百炼 Realtime（旧 Qwen3）",
         "omniGemini": "Google Gemini",
         "omniDashscope": "阿里云百炼 Omni",
+        "asrDoubaoIme": "豆包输入法（实验性）",
         "asrSoniox": "Soniox 实时 ASR",
         "asrAssemblyAi": "AssemblyAI 实时 ASR",
         "asrOmni": "多模态模型（Omni 兜底）"

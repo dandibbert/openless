@@ -506,6 +506,11 @@ impl Workspace {
                     "settings.providers.tencentCloudNote",
                     cx,
                 )),
+            "doubao-ime" => body.child(paragraph(
+                self.t("settings.providers.doubaoImeNote"),
+                13.,
+                p.muted,
+            )),
             "apple-speech" => body.child(paragraph(
                 self.t("settings.providers.appleSpeechLocalNote"),
                 13.,

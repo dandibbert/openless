@@ -247,6 +247,7 @@ impl Workspace {
                 && !retired(&v.value.provider_type)
                 && descriptor(provider(kind), &v.value.provider_type).is_some_and(|d| {
                     kind == Kind::Llm || d.auth_requirement != AuthRequirement::None
+                        || v.value.provider_type == "doubao-ime"
                 })
         };
         let first = rows.iter().find(|v| Some(v.value.id.as_str()) == active)?;

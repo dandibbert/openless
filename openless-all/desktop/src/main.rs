@@ -154,10 +154,15 @@ fn request_microphone_from_foreground(
     permissions::request_microphone()
 }
 
+#[cfg(target_os = "macos")]
+mod doubao;
+
 fn main() -> anyhow::Result<()> {
     openless_ui::startup::begin();
     diagnostics::init()?;
     filesystem::install();
+    #[cfg(target_os = "macos")]
+    doubao::install();
     openless_desktop_host::remote_server::tls_crypto::install_tls_crypto_provider();
     let root = persistence::data_dir()?;
     std::fs::create_dir_all(&root)?;

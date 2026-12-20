@@ -841,8 +841,7 @@ impl CoreTextInserter for NativeTextInserter {
                             .chain(context.asr_failover.iter())
                             .chain(context.asr_fallback.iter())
                             .any(|channel| {
-                                channel.model.as_deref().map(str::trim)
-                                    == Some(openless_core::asr::doubao_ime::MODEL)
+                                channel.provider_type == openless_core::asr::doubao_ime::ID
                             })
                         && !crate::dictation_references::active(session_id)
                         && context.uses_llm_polisher()

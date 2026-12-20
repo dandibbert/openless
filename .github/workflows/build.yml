@@ -305,6 +305,10 @@ jobs:
         if: needs.plan.outputs.cache_only != 'true' || steps.rust.outputs.cache-hit != 'true'
         env:
           OPENLESS_BUILD_ID: ${{ needs.plan.outputs.source_sha }}
+          # Build the SDK's bundled Opus statically on both Mac architectures.
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+          LIBOPUS_NO_PKG: '1'
+          LIBOPUS_STATIC: '1'
           APPLE_CERTIFICATE: ${{ needs.plan.outputs.release_signing == 'true' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.release_signing == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_ID: ${{ needs.plan.outputs.release_signing == 'true' && secrets.APPLE_ID || '' }}

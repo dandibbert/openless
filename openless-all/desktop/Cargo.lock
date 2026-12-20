@@ -722,6 +722,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "audiopus"
+version = "0.3.0-rc.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab55eb0e56d7c6de3d59f544e5db122d7725ec33be6a276ee8241f3be6473955"
+dependencies = [
+ "audiopus_sys",
+]
+
+[[package]]
+name = "audiopus_sys"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62314a1546a2064e033665d658e88c620a62904be945f8147e6b16c3db9f8651"
+dependencies = [
+ "cmake",
+ "log",
+ "pkg-config",
+]
+
+[[package]]
 name = "auto-launch"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4512,6 +4532,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "koe-asr"
+version = "0.1.0"
+source = "git+https://github.com/missuo/koe.git?rev=4885139c866278345a0f9d3dbce392a0e38ccebf#4885139c866278345a0f9d3dbce392a0e38ccebf"
+dependencies = [
+ "async-trait",
+ "audiopus",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures-util",
+ "log",
+ "md-5 0.10.6",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.24.0",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5981,7 +6024,7 @@ dependencies = [
 
 [[package]]
 name = "openless-desktop"
-version = "2.0.5-Beta.8"
+version = "2.0.5-Beta.9"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6010,6 +6053,7 @@ dependencies = [
  "hyper-util",
  "image",
  "keyring",
+ "koe-asr",
  "libc",
  "libloading 0.8.9",
  "local-ip-address",
@@ -6072,7 +6116,7 @@ dependencies = [
 
 [[package]]
 name = "openless-ui"
-version = "2.0.5-Beta.8"
+version = "2.0.5-Beta.9"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -8872,8 +8916,12 @@ checksum = "edc5f74e248dc973e0dbb7b74c7e0d6fcc301c694ff50049504004ef4d0cdcd9"
 dependencies = [
  "futures-util",
  "log",
+ "rustls",
+ "rustls-pki-types",
  "tokio",
+ "tokio-rustls",
  "tungstenite 0.24.0",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -9205,6 +9253,8 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.8.8",
+ "rustls",
+ "rustls-pki-types",
  "sha1 0.10.7",
  "thiserror 1.0.69",
  "utf-8",

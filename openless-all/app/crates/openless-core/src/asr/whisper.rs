@@ -190,9 +190,6 @@ impl WhisperBatchASR {
     }
 
     async fn transcribe_chunk(&self, pcm: &[u8]) -> Result<String> {
-        if super::doubao_ime::selected(&self.base_url, &self.model)? {
-            return super::doubao_ime::transcribe(pcm).await;
-        }
         let url = transcription_url(&self.base_url, self.endpoint_path.as_deref())?;
         let client = crate::net::http();
 

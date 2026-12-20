@@ -1,96 +1,104 @@
-//! Opt-in batch bridge. Never derive the executable or its arguments from a channel.
-use anyhow::{Result, ensure};
+//! The desktop host registers the Mac network client at startup.
+use crate::config::TaskSpawner;
+use crate::ports::{TextStreamChunk, TextStreamSink};
+use anyhow::{anyhow, Result};
+use futures_util::future::BoxFuture;
+use parking_lot::Mutex;
+use std::sync::{Arc, OnceLock};
+use tokio::sync::{mpsc, oneshot};
 
-pub const MODEL: &str = "doubao-ime";
-const ENDPOINT: &str = "https://doubao-ime.invalid/v1";
+pub const ID: &str = "doubao-ime";
+pub type Partial = Box<dyn Fn(String) + Send + Sync>;
+pub type Recognizer = fn(mpsc::UnboundedReceiver<Vec<u8>>, Partial) -> BoxFuture<'static, Result<String>>;
+static RECOGNIZER: OnceLock<Recognizer> = OnceLock::new();
 
-pub(super) fn selected(base: &str, model: &str) -> Result<bool> {
-    let local = base.trim().trim_end_matches('/') == ENDPOINT;
-    let requested = model.trim() == MODEL;
-    ensure!(local == requested, "Doubao IME requires {ENDPOINT} and model {MODEL}");
-    Ok(local)
+pub fn install(recognizer: Recognizer) {
+    assert!(RECOGNIZER.set(recognizer).is_ok());
 }
 
-#[cfg(target_os = "macos")]
-pub(super) async fn transcribe(pcm: &[u8]) -> Result<String> {
-    let home = std::env::home_dir().ok_or_else(|| anyhow::anyhow!("Missing home directory"))?;
-    let helper = home.join("Library/Application Support/OpenLess/bin/free-asr");
-    run(&helper, pcm).await
+pub(crate) struct Session {
+    audio: Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>>,
+    result: Mutex<Option<oneshot::Receiver<Result<String>>>>,
+    stop: Mutex<Option<oneshot::Sender<()>>>,
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(super) async fn transcribe(_: &[u8]) -> Result<String> {
-    anyhow::bail!("OpenLess Doubao IME requires macOS")
-}
+impl Session {
+    pub fn start(tasks: &dyn TaskSpawner, sink: Arc<dyn TextStreamSink>) -> Result<Self> {
+        let recognize = RECOGNIZER.get().ok_or_else(|| anyhow!("Doubao IME requires macOS"))?;
+        Ok(Self::spawn(tasks, *recognize, Box::new(move |text| {
+            let _ = sink.publish(TextStreamChunk { text, offset: 0 });
+        })))
+    }
 
-#[cfg(target_os = "macos")]
-async fn run(helper: &std::path::Path, pcm: &[u8]) -> Result<String> {
-    let mut command = tokio::process::Command::new(helper);
-    command.args(["--provider", "doubao", "--file", "/dev/stdin"]);
-    exchange(command, pcm).await
-}
+    fn spawn(tasks: &dyn TaskSpawner, recognize: Recognizer, partial: Partial) -> Self {
+        let (audio, rx) = mpsc::unbounded_channel();
+        let (tx, result) = oneshot::channel();
+        let (stop, cancelled) = oneshot::channel();
+        tasks.spawn(Box::pin(async move {
+            tokio::select! {
+                biased;
+                _ = cancelled => {}
+                value = recognize(rx, partial) => { let _ = tx.send(value); }
+            }
+        }));
+        Self {
+            audio: Mutex::new(Some(audio)),
+            result: Mutex::new(Some(result)),
+            stop: Mutex::new(Some(stop)),
+        }
+    }
 
-#[cfg(any(target_os = "macos", all(test, unix)))]
-async fn exchange(mut command: tokio::process::Command, pcm: &[u8]) -> Result<String> {
-    use anyhow::Context;
-    use std::process::Stdio;
-    use tokio::io::AsyncWriteExt;
+    pub fn consume_pcm_chunk(&self, pcm: &[u8]) {
+        if let Some(tx) = self.audio.lock().as_ref() {
+            if !pcm.is_empty() && !tx.is_closed() {
+                let _ = tx.send(pcm.to_vec());
+            }
+        }
+    }
 
-    let mut child = command
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .context("Cannot start Doubao IME helper in ~/Library/Application Support/OpenLess/bin")?;
-    let mut input = child.stdin.take().context("Missing helper input")?;
-    let output = tokio::time::timeout(std::time::Duration::from_secs(90), async move {
-        let write = async move {
-            input.write_all(pcm).await?;
-            drop(input);
-            Ok::<_, std::io::Error>(())
-        };
-        let ((), output) = tokio::try_join!(write, child.wait_with_output())?;
-        Ok::<_, std::io::Error>(output)
-    })
-    .await
-    .context("Doubao IME timed out")??;
-    ensure!(
-        output.status.success(),
-        "Doubao IME failed: {}",
-        output.status
-    );
-    let text = String::from_utf8(output.stdout).context("Invalid Doubao IME transcript")?;
-    Ok(text.trim_end_matches(['\r', '\n']).to_owned())
+    pub fn cancel(&self) {
+        self.stop.lock().take();
+        self.audio.lock().take();
+    }
+
+    pub async fn finish(&self) -> Result<String> {
+        self.audio.lock().take();
+        let rx = self.result.lock().take().ok_or_else(|| anyhow!("Already finished"))?;
+        rx.await.map_err(|_| anyhow!("Doubao IME cancelled"))?
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::TokioTaskSpawner;
 
-    #[test]
-    fn explicit_pair_only() {
-        assert!(selected(ENDPOINT, MODEL).unwrap());
-        assert!(selected("https://example.org", MODEL).is_err());
-        assert!(selected(ENDPOINT, "other").is_err());
-        assert!(!selected("https://example.org", "whisper-1").unwrap());
+    fn mock(mut audio: mpsc::UnboundedReceiver<Vec<u8>>, partial: Partial) -> BoxFuture<'static, Result<String>> {
+        Box::pin(async move {
+            let mut size = 0;
+            while let Some(bytes) = audio.recv().await {
+                size += bytes.len();
+                partial(size.to_string());
+            }
+            Ok(format!("收到 {size}"))
+        })
     }
 
-    #[cfg(unix)]
     #[tokio::test]
-    async fn subprocess_failure_is_not_a_transcript() {
-        let command = tokio::process::Command::new("/usr/bin/false");
-        assert!(exchange(command, &[0; 320]).await.is_err());
+    async fn forwards_live_pcm_and_finishes_once() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let session = Session::spawn(&TokioTaskSpawner, mock, Box::new(move |s| { tx.send(s).unwrap(); }));
+        session.consume_pcm_chunk(&[0; 320]);
+        assert_eq!(rx.recv().await.as_deref(), Some("320"));
+        session.consume_pcm_chunk(&[0; 640]);
+        assert_eq!(session.finish().await.unwrap(), "收到 960");
+        assert!(session.finish().await.is_err());
     }
 
-    #[cfg(unix)]
     #[tokio::test]
-    async fn reads_final_utf8_after_pcm_eof() {
-        let mut command = tokio::process::Command::new("/bin/sh");
-        command.args(["-c", r#"test "$(wc -c | tr -d ' ')" = 320000 && echo '你好 OpenLess'"#]);
-        let text = exchange(command, &vec![0; 320_000]).await.unwrap();
-        assert_eq!(text, "你好 OpenLess");
+    async fn cancellation_discards_audio() {
+        let session = Session::spawn(&TokioTaskSpawner, mock, Box::new(|_| {}));
+        session.cancel();
+        assert!(session.finish().await.is_err());
     }
 }
