@@ -3,6 +3,7 @@
 pub mod assemblyai;
 pub mod bailian;
 pub mod dashscope_multimodal;
+pub mod doubao_ime;
 pub mod elevenlabs;
 mod frame;
 pub mod gemini;

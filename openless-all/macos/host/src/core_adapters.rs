@@ -837,6 +837,13 @@ impl CoreTextInserter for NativeTextInserter {
                 })?;
                 let (previous, streaming_ready) = prepare_streaming_input_source(
                     context.insertion.streaming
+                        && !std::iter::once(&context.asr)
+                            .chain(context.asr_failover.iter())
+                            .chain(context.asr_fallback.iter())
+                            .any(|channel| {
+                                channel.model.as_deref().map(str::trim)
+                                    == Some(openless_core::asr::doubao_ime::MODEL)
+                            })
                         && !crate::dictation_references::active(session_id)
                         && context.uses_llm_polisher()
                         && !context.insertion.composition_input

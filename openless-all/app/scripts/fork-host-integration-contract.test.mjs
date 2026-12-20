@@ -20,6 +20,13 @@ const desktopGeneralSettings = await read('../../desktop/ui/src/settings/general
 assert.match(desktopGeneralSettings, /"\/reviewBeforeInsert"/);
 const desktopTermReplace = await read('../../desktop/ui/src/capsule/term_replace.rs');
 assert.match(desktopTermReplace, /fn open_term_replace_review\(/);
+assert.match(desktopTermReplace, /platform::pin_review\(w\)/);
+const applePanel = await read('../../desktop/ui/src/capsule/apple.m');
+const review = applePanel.split('void ol_review_pin')[1].split('void ol_panel_prepare')[0];
+assert.match(review, /window.level = NSFloatingWindowLevel/);
+assert.match(review, /window.hidesOnDeactivate = NO/);
+assert.match(review, /NSWindowCollectionBehaviorCanJoinAllSpaces/);
+assert.match(macCoreAdapters, /context\.insertion\.streaming\s*&& !std::iter::once\(&context\.asr\)[^]*?doubao_ime::MODEL[^]*?switch_to_ascii/);
 console.log(
   'fork GPUI native cue, history archive leases, macOS script conversion, Hold dispatch and pre-insertion term replacement contract passed',
 );
