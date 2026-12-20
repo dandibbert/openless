@@ -47,7 +47,7 @@ use crate::types::SessionId;
 
 pub const SHARED_CLOUD_ASR_PROVIDER_TYPES: &[&str] = &[
     "volcengine",
-    #[cfg(target_os = "macos")]
+    #[cfg(feature = "doubao-ime")]
     "doubao-ime",
     "soniox",
     "assemblyai",

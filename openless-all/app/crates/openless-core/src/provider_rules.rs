@@ -58,7 +58,7 @@ const GEMINI_PROVIDER_ID: &str = "gemini";
 
 const ASR_PROVIDER_TYPES: &[(&str, &str)] = &[
     ("volcengine", "asrVolcengine"),
-    #[cfg(target_os = "macos")]
+    #[cfg(feature = "doubao-ime")]
     ("doubao-ime", "asrDoubaoIme"),
     (SONIOX_PROVIDER_ID, "asrSoniox"),
     (ASSEMBLYAI_PROVIDER_ID, "asrAssemblyAi"),

@@ -8,6 +8,7 @@ rust-version = "1.99"
 publish = false
 
 [features]
+doubao-ime = []
 # Local filesystem adapter for standalone integration-test binaries only.
 test-filesystem = []
 ask-attachments = ["dep:image", "dep:lopdf"]
