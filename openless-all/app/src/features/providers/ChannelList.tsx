@@ -697,7 +697,7 @@ function ChannelTestResult({
             </span>
           )}
           {passed && elapsed != null && (
-            <span>{t('settings.channels.elapsed', { ms: elapsed })}</span>
+            <span className="ol-text-numeric">{t('settings.channels.elapsed', { ms: elapsed })}</span>
           )}
           {last && (
             <time
