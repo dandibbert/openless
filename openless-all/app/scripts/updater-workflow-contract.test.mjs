@@ -6,10 +6,14 @@ const workflow = (name) =>
   yaml.load(readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8'));
 const release = workflow('release.yml');
 const build = workflow('build.yml');
-const preflightStep = release.jobs.preflight.steps.find(
-  (step) => step.name === 'Check release signing credentials & resolve immutable tag SHA',
-);
-assert(preflightStep?.env?.TAURI_SIGNING_PRIVATE_KEY);
+const preflight = release.jobs.preflight.steps;
+const tagStep = preflight.find((step) => step.id === 'meta');
+assert.match(tagStep?.run ?? '', /git merge-base --is-ancestor/);
+assert.match(tagStep?.run ?? '', /remote_tag_sha/);
+const signingStep = preflight.find((step) => step.env?.TAURI_SIGNING_PRIVATE_KEY);
+assert(signingStep?.env?.TAURI_SIGNING_PRIVATE_KEY);
+assert.match(signingStep.run, /TAURI_SIGNING_PRIVATE_KEY:\?/);
+assert(preflight.indexOf(tagStep) < preflight.indexOf(signingStep));
 assert.equal(release.jobs.packages.uses, './.github/workflows/build.yml');
 assert.equal(release.jobs.packages.with.release_signing, true);
 assert.equal(release.jobs.packages.with.mode, 'release');
