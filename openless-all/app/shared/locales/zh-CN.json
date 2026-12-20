@@ -1913,7 +1913,7 @@
       "startupAtBoot": "开机自启",
       "startupAtBootDesc": "登录系统时自动启动 OpenLess。",
       "startupAtBootError": "开机自启切换失败：{{message}}",
-      "reviewBeforeInsertLabel": "插入前弹出名词/词汇替换窗（macOS）",
+      "reviewBeforeInsertLabel": "插入前弹出词汇替换窗",
       "reviewBeforeInsertDesc": "开启后，每次听写或 AI 润色完成准备插入前，都会先弹出替换确认窗；划选词句即可自动填入查找框并一键多次替换。"
     },
     "channels": {

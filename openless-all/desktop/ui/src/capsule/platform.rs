@@ -6,11 +6,21 @@ use std::rc::Rc;
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
+    fn ol_review_pin(view: *mut std::ffi::c_void);
     fn ol_panel_prepare(view: *mut std::ffi::c_void);
     fn ol_panel_work_area(display: u32, out: *mut f64) -> bool;
     fn ol_panel_regions(view: *mut std::ffi::c_void, regions: *const [f32; 4], count: usize);
     fn ol_panel_display(foreground: bool) -> u32;
     fn ol_reduce_motion() -> bool;
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn pin_review(w: &Window) {
+    if let Ok(raw) = HasWindowHandle::window_handle(w)
+        && let RawWindowHandle::AppKit(view) = raw.as_raw()
+    {
+        unsafe { ol_review_pin(view.ns_view.as_ptr()) }
+    }
 }
 
 pub fn targets(mode: CapsuleDisplayMode, cx: &App) -> Vec<Rc<dyn PlatformDisplay>> {

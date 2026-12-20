@@ -125,6 +125,22 @@ void ol_set_app_appearance(int8_t mode) {
 }
 @end
 
+// Keep the editable review window above documents without re-activating the app.
+void ol_review_pin(void *raw) {
+    NSView *view = (__bridge NSView *)raw;
+    NSWindow *window = view.window;
+    if (!window) return;
+    window.hidesOnDeactivate = NO;
+    window.level = NSFloatingWindowLevel;
+    NSWindowCollectionBehavior behavior = window.collectionBehavior;
+    behavior &= ~(NSWindowCollectionBehaviorMoveToActiveSpace |
+                  NSWindowCollectionBehaviorFullScreenPrimary |
+                  NSWindowCollectionBehaviorFullScreenNone);
+    window.collectionBehavior = behavior | NSWindowCollectionBehaviorCanJoinAllSpaces |
+        NSWindowCollectionBehaviorFullScreenAuxiliary;
+    [window orderFrontRegardless];
+}
+
 void ol_panel_prepare(void *raw) {
     NSView *view = (__bridge NSView *)raw;
     NSWindow *window = view.window;

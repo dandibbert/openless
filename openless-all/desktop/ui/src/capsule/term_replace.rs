@@ -149,7 +149,11 @@ impl Workspace {
         let id = request.session_id;
         match Panel::open(request, self.lang, self.p, cx) {
             Ok(window) => {
-                let _ = window.handle.update(cx, |_, w, _| w.activate_window());
+                let _ = window.handle.update(cx, |_, w, _| {
+                    #[cfg(target_os = "macos")]
+                    super::platform::pin_review(w);
+                    w.activate_window();
+                });
                 cx.activate(true);
                 self.overlay.term_replace = Some(Review { id, window });
                 if self
@@ -197,6 +201,7 @@ impl Panel {
                 let editor = cx.new(|cx| {
                     InputState::new(w, cx)
                         .multi_line(true)
+                        .soft_wrap(true)
                         .default_value(request.text)
                 });
                 let find = cx.new(|cx| {
@@ -480,6 +485,8 @@ impl Render for Panel {
                         div().size_full().child(
                             Input::new(&self.editor)
                                 .size_full()
+                                // Reserve space inside the editor for the overlay scrollbar.
+                                .pr(dp(24.))
                                 .disabled(self.settled),
                         ),
                         &self.editor,
