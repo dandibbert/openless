@@ -1,4 +1,8 @@
 [env]
+# audiopus_sys vendors an older Opus CMake project. Keep local and CI builds self-contained.
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+LIBOPUS_STATIC = "1"
+LIBOPUS_NO_PKG = "1"
 # The store ships SQLite compiled from the bundled amalgamation so Windows,
 # macOS, Linux, Android and HarmonyOS all read the same file format without a
 # system libsqlite3. These flags keep the library small and strict; see
